@@ -97,4 +97,47 @@ void main() {
 
     bloc.close();
   });
+
+  testWidgets(
+    'abre la foto ampliada, no cierra al tocar la imagen y cierra al tocar afuera',
+    (tester) async {
+      final repository = FakeGaleriaRepository()
+        ..fotos.add(
+          const FotoGaleria(id: 'GAL-1', imagenUrl: '', orden: 0),
+        );
+      final bloc = crearBloc(repository);
+
+      await tester.pumpWidget(app(bloc));
+      bloc.add(const GaleriaCargada());
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('galeria-publica-GAL-1')));
+      await tester.pumpAndSettle();
+
+      final pantalla = tester.getSize(find.byType(MaterialApp));
+      final imagen = find.byKey(
+        const ValueKey('foto-galeria-lightbox-imagen'),
+      );
+      expect(find.byKey(const ValueKey('foto-galeria-lightbox')), findsOne);
+      expect(imagen, findsOneWidget);
+
+      final rect = tester.getRect(imagen);
+      expect(rect.height, lessThanOrEqualTo(pantalla.height * 0.8));
+      expect(rect.top, greaterThanOrEqualTo(pantalla.height * 0.1));
+      expect(rect.bottom, lessThanOrEqualTo(pantalla.height * 0.9));
+
+      await tester.tapAt(tester.getCenter(imagen));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('foto-galeria-lightbox')), findsOne);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('foto-galeria-lightbox')), findsNothing);
+      expect(find.text('NUESTRO TRABAJO'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      bloc.close();
+    },
+  );
 }

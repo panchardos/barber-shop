@@ -7,6 +7,7 @@ import '../blocs/galeria/galeria_event.dart';
 import '../blocs/galeria/galeria_state.dart';
 import '../theme/app_theme.dart';
 import 'foto_galeria_imagen.dart';
+import 'foto_galeria_lightbox.dart';
 import 'section_title.dart';
 
 class GaleriaPublicaSeccion extends StatelessWidget {
@@ -87,12 +88,16 @@ class _GaleriaGrilla extends StatelessWidget {
               itemBuilder: (context, index) {
                 final foto = fotos[index];
                 return Semantics(
-                  label: 'Foto de la galería',
+                  label: 'Ampliar foto de la galería',
+                  button: true,
                   image: true,
-                  child: ClipRRect(
-                    key: ValueKey('galeria-publica-${foto.id}'),
-                    borderRadius: BorderRadius.circular(10),
-                    child: FotoGaleriaImagen(imagenUrl: foto.imagenUrl),
+                  child: GestureDetector(
+                    onTap: () => mostrarFotoGaleria(context, foto),
+                    child: ClipRRect(
+                      key: ValueKey('galeria-publica-${foto.id}'),
+                      borderRadius: BorderRadius.circular(10),
+                      child: FotoGaleriaImagen(imagenUrl: foto.imagenUrl),
+                    ),
                   ),
                 );
               },
