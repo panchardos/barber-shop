@@ -30,6 +30,7 @@ void main() {
 
     tearDown(() {
       client.close();
+      session.dispose();
     });
 
     test('el cliente agrega el token de sesión', () async {
@@ -94,6 +95,106 @@ void main() {
         auth.login(usuario: 'admin', password: 'mal'),
         throwsA(isA<AuthenticationFailureException>()),
       );
+      api.close();
+    });
+
+    test('un 401 en endpoint protegido limpia la sesión y notifica', () async {
+      session.setToken('token-vencido');
+      var expiraciones = 0;
+      final suscripcion = session.expiraciones.listen((_) => expiraciones++);
+      final mock = MockClient((request) async {
+        expect(request.url.path, '/api/appointments');
+        return http.Response(
+          jsonEncode({'error': 'No autorizado.'}),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final api = ApiClient(
+        baseUrl: Uri.parse('http://demo.test'),
+        session: session,
+        client: mock,
+      );
+
+      await expectLater(
+        api.get('/api/appointments'),
+        throwsA(
+          isA<ApiClientException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            401,
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(session.token, isNull);
+      expect(session.isAuthenticated, isFalse);
+      expect(expiraciones, 1);
+
+      await suscripcion.cancel();
+      api.close();
+    });
+
+    test('un 401 en login no limpia la sesión ni notifica expiración', () async {
+      session.setToken('token-activo');
+      var expiraciones = 0;
+      final suscripcion = session.expiraciones.listen((_) => expiraciones++);
+      final mock = MockClient((request) async {
+        expect(request.url.path, '/api/auth/login');
+        return http.Response(
+          jsonEncode({'error': 'Credenciales inválidas.'}),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final api = ApiClient(
+        baseUrl: Uri.parse('http://demo.test'),
+        session: session,
+        client: mock,
+      );
+      final auth = ApiAuthAdapter(api, session);
+
+      await expectLater(
+        auth.login(usuario: 'admin', password: 'mal'),
+        throwsA(isA<AuthenticationFailureException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(session.token, 'token-activo');
+      expect(expiraciones, 0);
+
+      await suscripcion.cancel();
+      api.close();
+    });
+
+    test('logout limpia la sesión sin notificar expiración', () async {
+      session.setToken('token-activo');
+      var expiraciones = 0;
+      final suscripcion = session.expiraciones.listen((_) => expiraciones++);
+      final mock = MockClient((request) async {
+        expect(request.url.path, '/api/auth/logout');
+        return http.Response(
+          jsonEncode({'ok': true}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final api = ApiClient(
+        baseUrl: Uri.parse('http://demo.test'),
+        session: session,
+        client: mock,
+      );
+      final auth = ApiAuthAdapter(api, session);
+
+      await auth.logout();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(session.token, isNull);
+      expect(auth.estaAutenticado, isFalse);
+      expect(expiraciones, 0);
+
+      await suscripcion.cancel();
       api.close();
     });
 

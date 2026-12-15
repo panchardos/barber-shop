@@ -1,5 +1,6 @@
 import 'package:barber_shop/application/use_cases/cerrar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/iniciar_sesion_admin.dart';
+import 'package:barber_shop/application/use_cases/observar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/verificar_sesion_admin.dart';
 import 'package:barber_shop/presentation/blocs/auth/auth_bloc.dart';
 import 'package:barber_shop/presentation/blocs/auth/auth_event.dart';
@@ -17,11 +18,14 @@ void main() {
       repository = FakeAuthRepository();
     });
 
+    tearDown(() => repository.dispose());
+
     AuthBloc crearBloc() {
       return AuthBloc(
         IniciarSesionAdminUseCase(repository),
         CerrarSesionAdminUseCase(repository),
         VerificarSesionAdminUseCase(repository),
+        ObservarSesionAdminUseCase(repository),
       );
     }
 
@@ -79,5 +83,35 @@ void main() {
         expect(repository.estaAutenticado, isFalse);
       },
     );
+
+    blocTest<AuthBloc, AuthState>(
+      'emite AuthUnauthenticated cuando la sesión expira',
+      build: () {
+        repository.autenticado = true;
+        return crearBloc();
+      },
+      act: (bloc) async {
+        bloc.add(const AuthIniciado());
+        await bloc.stream.firstWhere((state) => state is AuthAuthenticated);
+        repository.simularExpiracion();
+      },
+      expect: () => [
+        isA<AuthLoading>(),
+        isA<AuthAuthenticated>(),
+        isA<AuthUnauthenticated>(),
+      ],
+      verify: (_) {
+        expect(repository.estaAutenticado, isFalse);
+      },
+    );
+
+    test('se suscribe a la expiración y cancela al cerrarse', () async {
+      final bloc = crearBloc();
+      expect(repository.tieneOyentes, isTrue);
+
+      await bloc.close();
+
+      expect(repository.tieneOyentes, isFalse);
+    });
   });
 }

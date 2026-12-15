@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:barber_shop/domain/entities/bloqueo.dart';
 import 'package:barber_shop/domain/entities/configuracion_agenda.dart';
 import 'package:barber_shop/domain/entities/estado_turno.dart';
@@ -186,6 +188,8 @@ class FakeAuthRepository implements AuthRepository {
   bool autenticado = false;
   bool failOnLogin = false;
   String? _token;
+  final StreamController<void> _sesionExpirada =
+      StreamController<void>.broadcast();
 
   @override
   Future<void> login({
@@ -210,4 +214,17 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   String? get token => _token;
+
+  @override
+  Stream<void> get sesionExpirada => _sesionExpirada.stream;
+
+  bool get tieneOyentes => _sesionExpirada.hasListener;
+
+  void simularExpiracion() {
+    autenticado = false;
+    _token = null;
+    _sesionExpirada.add(null);
+  }
+
+  Future<void> dispose() => _sesionExpirada.close();
 }

@@ -40,6 +40,7 @@ import 'application/use_cases/crear_bloqueo.dart';
 import 'application/use_cases/crear_servicio.dart';
 import 'application/use_cases/eliminar_bloqueo.dart';
 import 'application/use_cases/iniciar_sesion_admin.dart';
+import 'application/use_cases/observar_sesion_admin.dart';
 import 'application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'application/use_cases/obtener_catalogo_servicios.dart';
 import 'application/use_cases/obtener_configuracion_agenda.dart';
@@ -120,7 +121,10 @@ void _registerMemoryAdapters() {
 
 Future<void> _registerRemoteAdapters() async {
   final session = AuthSession();
-  getIt.registerSingleton<AuthSession>(session);
+  getIt.registerSingleton<AuthSession>(
+    session,
+    dispose: (session) => session.dispose(),
+  );
 
   final apiClient = ApiClient(baseUrl: _apiBaseUrl(), session: session);
   getIt.registerSingleton<ApiClient>(
@@ -234,6 +238,9 @@ void _registerAuthUseCases() {
   getIt.registerLazySingleton<VerificarSesionAdminUseCase>(
     () => VerificarSesionAdminUseCase(getIt<AuthRepository>()),
   );
+  getIt.registerLazySingleton<ObservarSesionAdminUseCase>(
+    () => ObservarSesionAdminUseCase(getIt<AuthRepository>()),
+  );
 }
 
 void _registerBlocs() {
@@ -282,6 +289,7 @@ void _registerBlocs() {
       getIt<IniciarSesionAdminUseCase>(),
       getIt<CerrarSesionAdminUseCase>(),
       getIt<VerificarSesionAdminUseCase>(),
+      getIt<ObservarSesionAdminUseCase>(),
     ),
   );
 }

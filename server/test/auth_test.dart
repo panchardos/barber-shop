@@ -37,5 +37,22 @@ void main() {
       expect(auth.validate('token-inventado'), isFalse);
       expect(auth.validate(null), isFalse);
     });
+
+    test('rechaza un token vencido con reloj inyectado', () {
+      var ahora = DateTime.utc(2026, 1, 1, 12);
+      final conReloj = AuthService(
+        adminUser: 'admin',
+        adminPassword: 'clave-demo',
+        tokenTtl: const Duration(minutes: 5),
+        now: () => ahora,
+      );
+
+      final token = conReloj.login('admin', 'clave-demo')!;
+      expect(conReloj.validate(token), isTrue);
+
+      ahora = ahora.add(const Duration(minutes: 5, seconds: 1));
+
+      expect(conReloj.validate(token), isFalse);
+    });
   });
 }

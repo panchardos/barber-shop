@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/ports/auth_repository.dart';
 
 /// Adaptador para el modo local/memoria: el panel admin no pide login.
@@ -17,4 +19,7 @@ class AllowAllAuthAdapter implements AuthRepository {
 
   @override
   String? get token => null;
+
+  @override
+  Stream<void> get sesionExpirada => const Stream<void>.empty();
 }

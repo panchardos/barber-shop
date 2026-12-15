@@ -115,6 +115,10 @@ class ApiClient {
       }
     }
 
+    if (response.statusCode == 401 && path != '/api/auth/login') {
+      session?.expire();
+    }
+
     throw ApiClientException(response.statusCode, _errorMessage(response));
   }
 

@@ -11,6 +11,7 @@ import 'package:barber_shop/application/use_cases/cerrar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/crear_bloqueo.dart';
 import 'package:barber_shop/application/use_cases/eliminar_bloqueo.dart';
 import 'package:barber_shop/application/use_cases/iniciar_sesion_admin.dart';
+import 'package:barber_shop/application/use_cases/observar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'package:barber_shop/application/use_cases/obtener_configuracion_agenda.dart';
 import 'package:barber_shop/application/use_cases/verificar_sesion_admin.dart';
@@ -71,6 +72,10 @@ void main() {
     expect(
       getIt<VerificarSesionAdminUseCase>(),
       isA<VerificarSesionAdminUseCase>(),
+    );
+    expect(
+      getIt<ObservarSesionAdminUseCase>(),
+      isA<ObservarSesionAdminUseCase>(),
     );
 
     expect(getIt<AgendarTurnoUseCase>(), isA<AgendarTurnoUseCase>());

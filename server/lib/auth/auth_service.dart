@@ -5,6 +5,7 @@ class AuthService {
   final String adminUser;
   final String adminPassword;
   final Duration tokenTtl;
+  final DateTime Function() _now;
 
   final Map<String, DateTime> _tokens = {};
 
@@ -12,7 +13,8 @@ class AuthService {
     required this.adminUser,
     required this.adminPassword,
     required this.tokenTtl,
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   String? login(String usuario, String password) {
     if (usuario != adminUser || password != adminPassword) {
@@ -23,7 +25,7 @@ class AuthService {
     final bytes = List<int>.generate(32, (_) => random.nextInt(256));
     final token = base64UrlEncode(bytes);
 
-    _tokens[token] = DateTime.now().add(tokenTtl);
+    _tokens[token] = _now().add(tokenTtl);
     return token;
   }
 
@@ -33,7 +35,7 @@ class AuthService {
     final expira = _tokens[token];
     if (expira == null) return false;
 
-    if (DateTime.now().isAfter(expira)) {
+    if (_now().isAfter(expira)) {
       _tokens.remove(token);
       return false;
     }

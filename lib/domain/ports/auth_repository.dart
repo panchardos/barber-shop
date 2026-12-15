@@ -1,3 +1,5 @@
+import 'dart:async';
+
 abstract class AuthRepository {
   Future<void> login({required String usuario, required String password});
 
@@ -6,4 +8,6 @@ abstract class AuthRepository {
   bool get estaAutenticado;
 
   String? get token;
+
+  Stream<void> get sesionExpirada;
 }

@@ -16,3 +16,7 @@ final class AuthLoginSolicitado extends AuthEvent {
 final class AuthLogoutSolicitado extends AuthEvent {
   const AuthLogoutSolicitado();
 }
+
+final class AuthSesionExpirada extends AuthEvent {
+  const AuthSesionExpirada();
+}

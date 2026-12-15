@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/exceptions/domain_exceptions.dart';
 import '../../domain/ports/auth_repository.dart';
 import 'api_client.dart';
@@ -50,4 +52,7 @@ class ApiAuthAdapter implements AuthRepository {
 
   @override
   String? get token => _session.token;
+
+  @override
+  Stream<void> get sesionExpirada => _session.expiraciones;
 }

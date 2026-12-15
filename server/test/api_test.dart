@@ -13,14 +13,18 @@ void main() {
   late ServerDatabase db;
   late HttpServer server;
   late http.Client client;
+  late AuthService auth;
   late String baseUrl;
+  late DateTime ahora;
 
   setUp(() async {
     db = await ServerDatabase.open(path: inMemoryDatabasePath);
-    final auth = AuthService(
+    ahora = DateTime.utc(2026, 1, 1, 12);
+    auth = AuthService(
       adminUser: 'admin',
       adminPassword: 'clave-demo',
       tokenTtl: const Duration(minutes: 5),
+      now: () => ahora,
     );
     final api = ServerApi(
       db: db,
@@ -128,6 +132,23 @@ void main() {
   test('los endpoints de admin requieren token', () async {
     final response = await get('/api/appointments?fecha=2030-01-15');
     expect(response.statusCode, 401);
+  });
+
+  test('los endpoints de admin rechazan un token vencido', () async {
+    final token = await login();
+    final vigente = await get(
+      '/api/appointments?fecha=2030-01-15',
+      token: token,
+    );
+    expect(vigente.statusCode, 200);
+
+    ahora = ahora.add(const Duration(minutes: 6));
+
+    final vencido = await get(
+      '/api/appointments?fecha=2030-01-15',
+      token: token,
+    );
+    expect(vencido.statusCode, 401);
   });
 
   test('servicios y configuración públicos', () async {
