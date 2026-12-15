@@ -24,13 +24,29 @@ class ApiAuthAdapter implements AuthRepository {
 
       if (response is! Map<String, dynamic> ||
           response['token'] is! String ||
-          (response['token'] as String).isEmpty) {
+          (response['token'] as String).isEmpty ||
+          response['expiresAt'] is! String) {
         throw AuthenticationFailureException(
-          'El servidor no devolvió un token válido.',
+          'El servidor no devolvió una sesión válida.',
         );
       }
 
-      _session.setToken(response['token'] as String);
+      final expiresAt = DateTime.tryParse(response['expiresAt'] as String);
+      if (expiresAt == null) {
+        throw AuthenticationFailureException(
+          'El servidor no devolvió un vencimiento válido.',
+        );
+      }
+
+      final guardada = _session.setSession(
+        token: response['token'] as String,
+        expiresAt: expiresAt,
+      );
+      if (!guardada) {
+        throw AuthenticationFailureException(
+          'El servidor devolvió una sesión vencida.',
+        );
+      }
     } on ApiClientException catch (error) {
       throw AuthenticationFailureException(error.message);
     }

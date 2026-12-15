@@ -13,6 +13,7 @@ Servidor Dart + SQLite para la demo web por Wi-Fi.
 2. Completar:
    - `ADMIN_USER`
    - `ADMIN_PASSWORD`
+   - `ADMIN_TOKEN_TTL_MINUTES` (por defecto 360 = 6 horas)
    - `PORT`
    - `DEMO_RESET`
    - `DB_PATH`
@@ -71,8 +72,13 @@ POST   /api/demo/reset
 ## Seguridad de demo
 
 - El admin se autentica con credenciales de `.env`.
-- El token vive en memoria.
+- El servidor guarda los tokens en memoria; si se reinicia, dejan de ser
+  válidos.
+- El TTL del token es configurable con `ADMIN_TOKEN_TTL_MINUTES` (por defecto
+  360 minutos = 6 horas).
+- El cliente web persiste token y vencimiento en `localStorage`; se limpia al
+  cerrar sesión, al vencer o ante un `401`.
 - El cliente es anónimo.
-- No se usan cookies ni localStorage para el admin.
+- No se usan cookies; `localStorage` es una decisión de demo con riesgo de XSS.
 - `/api/demo/reset` está protegido y depende de `DEMO_RESET=true`.
 - No publicar este servidor en internet.

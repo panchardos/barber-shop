@@ -36,6 +36,7 @@ demo.
 2. Completar:
    - `ADMIN_USER`
    - `ADMIN_PASSWORD`
+   - `ADMIN_TOKEN_TTL_MINUTES` (por defecto 360 = 6 horas)
    - `DEMO_RESET`
    - `DB_PATH`
    - `WEB_DIR`
@@ -88,9 +89,15 @@ Si el celular no conecta:
 - La reserva del cliente es pública.
 - El panel admin requiere usuario y contraseña.
 - Las credenciales están en `server/.env`.
-- El token vive en memoria; al recargar la página hay que volver a iniciar
-  sesión.
-- No se usan cookies ni localStorage para el admin.
+- El token tiene un TTL configurable con `ADMIN_TOKEN_TTL_MINUTES` (por defecto
+  360 minutos = 6 horas).
+- El cliente web persiste token y vencimiento en `localStorage` para sobrevivir
+  a recargas y pestañas nuevas. La sesión se limpia al cerrar sesión, al vencer
+  el TTL o ante un `401`.
+- No se usan cookies; `localStorage` es una decisión de demo y tiene el riesgo
+  conocido de XSS.
+- El servidor guarda los tokens en memoria: si se reinicia, los tokens dejan
+  de ser válidos y el próximo request admin devuelve `401`.
 
 ## API
 

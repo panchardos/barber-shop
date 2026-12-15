@@ -54,7 +54,7 @@ class ServerEnvironment {
       throw StateError('PORT debe ser un número positivo.');
     }
 
-    final tokenTtl = int.tryParse(optional('ADMIN_TOKEN_TTL_MINUTES', '480'));
+    final tokenTtl = int.tryParse(optional('ADMIN_TOKEN_TTL_MINUTES', '360'));
     if (tokenTtl == null || tokenTtl <= 0) {
       throw StateError('ADMIN_TOKEN_TTL_MINUTES debe ser positivo.');
     }

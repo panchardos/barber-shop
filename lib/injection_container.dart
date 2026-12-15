@@ -32,6 +32,7 @@ import 'infrastructure/remote/api_galeria_adapter.dart';
 import 'infrastructure/remote/api_servicio_adapter.dart';
 import 'infrastructure/remote/api_turno_adapter.dart';
 import 'infrastructure/remote/auth_session.dart';
+import 'infrastructure/remote/auth_session_storage_factory.dart';
 
 // Casos de Uso (Aplicación)
 import 'application/use_cases/actualizar_precio_servicio.dart';
@@ -130,7 +131,7 @@ void _registerMemoryAdapters() {
 }
 
 Future<void> _registerRemoteAdapters() async {
-  final session = AuthSession();
+  final session = AuthSession(storage: crearAuthSessionStorage());
   getIt.registerSingleton<AuthSession>(
     session,
     dispose: (session) => session.dispose(),

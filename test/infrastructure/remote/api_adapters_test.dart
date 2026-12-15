@@ -13,6 +13,7 @@ import 'package:barber_shop/infrastructure/remote/api_galeria_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_servicio_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_turno_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/auth_session.dart';
+import 'package:barber_shop/infrastructure/remote/auth_session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,10 +21,12 @@ import 'package:http/testing.dart';
 void main() {
   group('Adaptadores remotos', () {
     late AuthSession session;
+    late MemoryAuthSessionStorage storage;
     late ApiClient client;
 
     setUp(() {
-      session = AuthSession();
+      storage = MemoryAuthSessionStorage();
+      session = AuthSession(storage: storage);
       client = ApiClient(
         baseUrl: Uri.parse('http://demo.test'),
         session: session,
@@ -35,8 +38,15 @@ void main() {
       session.dispose();
     });
 
+    void activarSesion(String token) {
+      session.setSession(
+        token: token,
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+    }
+
     test('el cliente agrega el token de sesión', () async {
-      session.setToken('token-123');
+      activarSesion('token-123');
       String? authorization;
 
       final mock = MockClient((request) async {
@@ -59,7 +69,13 @@ void main() {
       final mock = MockClient((request) async {
         expect(request.url.path, '/api/auth/login');
         return http.Response(
-          jsonEncode({'token': 'abc'}),
+          jsonEncode({
+            'token': 'abc',
+            'expiresAt': DateTime.now()
+                .add(const Duration(hours: 6))
+                .toUtc()
+                .toIso8601String(),
+          }),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -74,6 +90,8 @@ void main() {
       await auth.login(usuario: 'admin', password: 'clave');
 
       expect(session.token, 'abc');
+      expect(session.expiresAt, isNotNull);
+      expect(storage.read()?.token, 'abc');
       expect(auth.estaAutenticado, isTrue);
       api.close();
     });
@@ -101,7 +119,7 @@ void main() {
     });
 
     test('un 401 en endpoint protegido limpia la sesión y notifica', () async {
-      session.setToken('token-vencido');
+      activarSesion('token-vencido');
       var expiraciones = 0;
       final suscripcion = session.expiraciones.listen((_) => expiraciones++);
       final mock = MockClient((request) async {
@@ -132,6 +150,7 @@ void main() {
 
       expect(session.token, isNull);
       expect(session.isAuthenticated, isFalse);
+      expect(storage.read(), isNull);
       expect(expiraciones, 1);
 
       await suscripcion.cancel();
@@ -139,7 +158,7 @@ void main() {
     });
 
     test('un 401 en login no limpia la sesión ni notifica expiración', () async {
-      session.setToken('token-activo');
+      activarSesion('token-activo');
       var expiraciones = 0;
       final suscripcion = session.expiraciones.listen((_) => expiraciones++);
       final mock = MockClient((request) async {
@@ -164,6 +183,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(session.token, 'token-activo');
+      expect(storage.read()?.token, 'token-activo');
       expect(expiraciones, 0);
 
       await suscripcion.cancel();
@@ -171,7 +191,7 @@ void main() {
     });
 
     test('logout limpia la sesión sin notificar expiración', () async {
-      session.setToken('token-activo');
+      activarSesion('token-activo');
       var expiraciones = 0;
       final suscripcion = session.expiraciones.listen((_) => expiraciones++);
       final mock = MockClient((request) async {
@@ -193,6 +213,8 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(session.token, isNull);
+      expect(session.expiresAt, isNull);
+      expect(storage.read(), isNull);
       expect(auth.estaAutenticado, isFalse);
       expect(expiraciones, 0);
 
@@ -229,7 +251,7 @@ void main() {
     });
 
     test('consulta turnos completos con token de admin', () async {
-      session.setToken('admin-token');
+      activarSesion('admin-token');
       String? path;
       final mock = MockClient((request) async {
         path = request.url.path;
@@ -337,7 +359,7 @@ void main() {
     });
 
     test('parsea galería, sube, reordena y elimina fotos', () async {
-      session.setToken('admin-token');
+      activarSesion('admin-token');
       final pedidos = <String>[];
       final mock = MockClient((request) async {
         pedidos.add('${request.method} ${request.url.path}');
