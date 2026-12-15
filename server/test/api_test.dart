@@ -163,6 +163,128 @@ void main() {
     expect(configJson['apertura'], '09:00');
   });
 
+  test('galería: sube, lista, sirve imagen, reordena y elimina', () async {
+    final png = <int>[
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      1,
+      2,
+      3,
+    ];
+    final jpeg = <int>[0xFF, 0xD8, 0xFF, 0xE0, 4, 5, 6];
+
+    final sinToken = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': base64Encode(png),
+    });
+    expect(sinToken.statusCode, 401);
+
+    final token = await login();
+
+    final subida1 = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': base64Encode(png),
+    }, token: token);
+    expect(subida1.statusCode, 201);
+    final id1 =
+        (jsonDecode(subida1.body) as Map<String, dynamic>)['id'] as String;
+
+    final subida2 = await post('/api/gallery', {
+      'contentType': 'image/jpeg',
+      'dataBase64': base64Encode(jpeg),
+    }, token: token);
+    expect(subida2.statusCode, 201);
+    final id2 =
+        (jsonDecode(subida2.body) as Map<String, dynamic>)['id'] as String;
+
+    final lista = await get('/api/gallery');
+    expect(lista.statusCode, 200);
+    final listaJson = jsonDecode(lista.body) as List<dynamic>;
+    expect(
+      listaJson.map((item) => (item as Map<String, dynamic>)['id']),
+      [id1, id2],
+    );
+
+    final imagen = await get('/api/gallery/$id1/image');
+    expect(imagen.statusCode, 200);
+    expect(imagen.headers['content-type'], 'image/png');
+    expect(imagen.bodyBytes, png);
+
+    final reordenSinToken = await put('/api/gallery/order', {
+      'ids': [id2, id1],
+    });
+    expect(reordenSinToken.statusCode, 401);
+
+    final reorden = await put('/api/gallery/order', {
+      'ids': [id2, id1],
+    }, token: token);
+    expect(reorden.statusCode, 200);
+    final reordenJson = jsonDecode(reorden.body) as List<dynamic>;
+    expect(
+      reordenJson.map((item) => (item as Map<String, dynamic>)['id']),
+      [id2, id1],
+    );
+
+    final borrarSinToken = await delete('/api/gallery/$id1');
+    expect(borrarSinToken.statusCode, 401);
+
+    final borrar = await delete('/api/gallery/$id1', token: token);
+    expect(borrar.statusCode, 200);
+
+    final imagenEliminada = await get('/api/gallery/$id1/image');
+    expect(imagenEliminada.statusCode, 404);
+
+    final listaFinal = await get('/api/gallery');
+    expect(jsonDecode(listaFinal.body), hasLength(1));
+  });
+
+  test('galería: valida formato, contenido y límite de fotos', () async {
+    final token = await login();
+
+    final formato = await post('/api/gallery', {
+      'contentType': 'image/gif',
+      'dataBase64': base64Encode([1, 2, 3]),
+    }, token: token);
+    expect(formato.statusCode, 400);
+
+    final firma = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': base64Encode([1, 2, 3]),
+    }, token: token);
+    expect(firma.statusCode, 400);
+
+    final png = base64Encode([
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      1,
+    ]);
+    for (var i = 0; i < 12; i++) {
+      final response = await post('/api/gallery', {
+        'contentType': 'image/png',
+        'dataBase64': png,
+      }, token: token);
+      expect(response.statusCode, 201);
+    }
+
+    final excedido = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': png,
+    }, token: token);
+    expect(excedido.statusCode, 400);
+  });
+
   test('reserva, conflicto, consulta y cancelación', () async {
     final token = await login();
 
@@ -316,6 +438,22 @@ void main() {
   test('reset de demo protegido', () async {
     final token = await login();
 
+    final subida = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': base64Encode([
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+      ]),
+    }, token: token);
+    expect(subida.statusCode, 201);
+
     final unauthorized = await post('/api/demo/reset', {});
     expect(unauthorized.statusCode, 401);
 
@@ -324,5 +462,8 @@ void main() {
 
     final services = await get('/api/services');
     expect(jsonDecode(services.body), hasLength(4));
+
+    final galeria = await get('/api/gallery');
+    expect(jsonDecode(galeria.body), isEmpty);
   });
 }

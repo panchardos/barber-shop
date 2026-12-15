@@ -4,6 +4,7 @@ import 'package:barber_shop/presentation/blocs/auth/auth_event.dart';
 import 'package:barber_shop/presentation/pages/agenda_admin_page.dart';
 import 'package:barber_shop/presentation/pages/bloqueos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/configuracion_agenda_page.dart';
+import 'package:barber_shop/presentation/pages/galeria_admin_page.dart';
 import 'package:barber_shop/presentation/pages/historial_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/reserva_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/servicios_admin_page.dart';
@@ -108,6 +109,18 @@ void main() {
 
     expect(find.text('BLOQUEOS EXCEPCIONALES'), findsOneWidget);
     expect(find.text('Nuevo bloqueo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la pantalla de galería del administrador se construye', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(const GaleriaAdminPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GALERÍA DE FOTOS'), findsOneWidget);
+    expect(find.text('SUBIR FOTO'), findsOneWidget);
+    expect(find.text('No hay fotos en la galería.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

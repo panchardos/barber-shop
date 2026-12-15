@@ -6,7 +6,14 @@ import '../blocs/auth/auth_bloc.dart';
 import '../blocs/auth/auth_event.dart';
 import '../theme/app_theme.dart';
 
-enum AdminSection { agenda, servicios, configuracion, historial, bloqueos }
+enum AdminSection {
+  agenda,
+  servicios,
+  galeria,
+  configuracion,
+  historial,
+  bloqueos,
+}
 
 class AdminScaffold extends StatelessWidget {
   final AdminSection selected;
@@ -103,6 +110,12 @@ class _AdminDrawer extends StatelessWidget {
               onTap: () => _navegar(context, AdminSection.servicios),
             ),
             _DrawerItem(
+              icon: Icons.photo_library_outlined,
+              label: 'Galería',
+              selected: selected == AdminSection.galeria,
+              onTap: () => _navegar(context, AdminSection.galeria),
+            ),
+            _DrawerItem(
               icon: Icons.access_time_outlined,
               label: 'Configuración',
               selected: selected == AdminSection.configuracion,
@@ -156,6 +169,7 @@ class _AdminDrawer extends StatelessWidget {
     final route = switch (section) {
       AdminSection.agenda => AppRoutes.admin,
       AdminSection.servicios => AppRoutes.adminServicios,
+      AdminSection.galeria => AppRoutes.adminGaleria,
       AdminSection.configuracion => AppRoutes.adminConfiguracion,
       AdminSection.historial => AppRoutes.adminHistorial,
       AdminSection.bloqueos => AppRoutes.adminBloqueos,

@@ -10,19 +10,25 @@ import 'package:barber_shop/application/use_cases/obtener_turnos_por_dia.dart';
 import 'package:barber_shop/application/use_cases/cerrar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/crear_bloqueo.dart';
 import 'package:barber_shop/application/use_cases/eliminar_bloqueo.dart';
+import 'package:barber_shop/application/use_cases/eliminar_foto_galeria.dart';
 import 'package:barber_shop/application/use_cases/iniciar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/observar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'package:barber_shop/application/use_cases/obtener_configuracion_agenda.dart';
+import 'package:barber_shop/application/use_cases/obtener_galeria.dart';
+import 'package:barber_shop/application/use_cases/reordenar_galeria.dart';
+import 'package:barber_shop/application/use_cases/subir_foto_galeria.dart';
 import 'package:barber_shop/application/use_cases/verificar_sesion_admin.dart';
 import 'package:barber_shop/domain/ports/auth_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
+import 'package:barber_shop/domain/ports/galeria_repository.dart';
 import 'package:barber_shop/domain/ports/servicio_repository.dart';
 import 'package:barber_shop/domain/ports/turno_repository.dart';
 import 'package:barber_shop/infrastructure/adapters/allow_all_auth_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_configuracion_adapter.dart';
+import 'package:barber_shop/infrastructure/adapters/in_memory_galeria_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_servicio_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_turno_adapter.dart';
 import 'package:barber_shop/domain/services/disponibilidad_horaria_service.dart';
@@ -31,6 +37,7 @@ import 'package:barber_shop/presentation/blocs/agenda_admin/agenda_admin_bloc.da
 import 'package:barber_shop/presentation/blocs/auth/auth_bloc.dart';
 import 'package:barber_shop/presentation/blocs/bloqueos_admin/bloqueos_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
+import 'package:barber_shop/presentation/blocs/galeria/galeria_bloc.dart';
 import 'package:barber_shop/presentation/blocs/historial_cliente/historial_cliente_bloc.dart';
 import 'package:barber_shop/presentation/blocs/reserva/reserva_bloc.dart';
 import 'package:barber_shop/presentation/blocs/servicios_admin/servicios_admin_bloc.dart';
@@ -54,6 +61,7 @@ void main() {
     );
     expect(getIt<AuthRepository>(), isA<AllowAllAuthAdapter>());
     expect(getIt<BloqueoRepository>(), isA<InMemoryBloqueoAdapter>());
+    expect(getIt<GaleriaRepository>(), isA<InMemoryGaleriaAdapter>());
     expect(getIt<CrearBloqueoUseCase>(), isA<CrearBloqueoUseCase>());
     expect(getIt<EliminarBloqueoUseCase>(), isA<EliminarBloqueoUseCase>());
     expect(
@@ -106,6 +114,16 @@ void main() {
       isA<ObtenerHorariosDisponiblesUseCase>(),
     );
     expect(getIt<CrearServicioUseCase>(), isA<CrearServicioUseCase>());
+    expect(getIt<ObtenerGaleriaUseCase>(), isA<ObtenerGaleriaUseCase>());
+    expect(getIt<SubirFotoGaleriaUseCase>(), isA<SubirFotoGaleriaUseCase>());
+    expect(
+      getIt<EliminarFotoGaleriaUseCase>(),
+      isA<EliminarFotoGaleriaUseCase>(),
+    );
+    expect(
+      getIt<ReordenarGaleriaUseCase>(),
+      isA<ReordenarGaleriaUseCase>(),
+    );
   });
 
   test('registra los BLoCs como factories', () async {
@@ -138,6 +156,10 @@ void main() {
     final historial2 = getIt<HistorialClienteBloc>();
     expect(historial1, isNot(same(historial2)));
 
+    final galeria1 = getIt<GaleriaBloc>();
+    final galeria2 = getIt<GaleriaBloc>();
+    expect(galeria1, isNot(same(galeria2)));
+
     await Future.wait([
       reserva1.close(),
       reserva2.close(),
@@ -153,6 +175,8 @@ void main() {
       auth2.close(),
       bloqueos1.close(),
       bloqueos2.close(),
+      galeria1.close(),
+      galeria2.close(),
     ]);
   });
 }

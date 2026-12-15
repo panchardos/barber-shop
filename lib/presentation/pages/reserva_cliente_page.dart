@@ -3,11 +3,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../injection_container.dart';
 import '../app_routes.dart';
+import '../blocs/galeria/galeria_bloc.dart';
+import '../blocs/galeria/galeria_event.dart';
 import '../blocs/reserva/reserva_bloc.dart';
 import '../blocs/reserva/reserva_event.dart';
 import '../blocs/reserva/reserva_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatters.dart';
+import '../widgets/galeria_publica_seccion.dart';
 import '../widgets/section_title.dart';
 import '../widgets/service_select_card.dart';
 import '../widgets/time_slot_grid.dart';
@@ -25,7 +28,11 @@ class ReservaClientePage extends StatelessWidget {
             ajustarDiaLaboral: true,
           ),
         ),
-      child: const _ReservaClienteView(),
+      child: BlocProvider(
+        create: (_) =>
+            getIt<GaleriaBloc>()..add(const GaleriaCargada()),
+        child: const _ReservaClienteView(),
+      ),
     );
   }
 }
@@ -183,6 +190,8 @@ class _ReservaClienteViewState extends State<_ReservaClienteView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _encabezado(context),
+              const SizedBox(height: 24),
+              const GaleriaPublicaSeccion(),
               const SizedBox(height: 24),
               const SectionTitle('1. Elegí tu servicio'),
               if (state.servicios.isEmpty)
@@ -347,6 +356,7 @@ class _ReservaClienteViewState extends State<_ReservaClienteView> {
                 ajustarDiaLaboral: true,
               ),
             );
+            context.read<GaleriaBloc>().add(const GaleriaCargada());
           },
         ),
       ],

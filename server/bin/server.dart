@@ -5,6 +5,8 @@ import 'package:barber_shop_server/api/static_handler.dart';
 import 'package:barber_shop_server/auth/auth_service.dart';
 import 'package:barber_shop_server/config/server_environment.dart';
 import 'package:barber_shop_server/database/server_database.dart';
+import 'package:barber_shop_server/gallery/initial_gallery_loader.dart';
+import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
@@ -12,6 +14,22 @@ Future<void> main() async {
   final env = ServerEnvironment.load();
 
   final db = await ServerDatabase.open(path: env.dbPath);
+
+  final galleryDirectory = Directory(
+    p.join(p.dirname(env.dbPath), initialGalleryFolderName),
+  );
+  galleryDirectory.createSync(recursive: true);
+  final galleryInicial = await loadInitialGallery(db, galleryDirectory.path);
+  if (galleryInicial.importadas > 0) {
+    stdout.writeln(
+      'Galería inicial: ${galleryInicial.importadas} foto(s) importada(s) '
+      'desde ${galleryDirectory.path}',
+    );
+  }
+  for (final advertencia in galleryInicial.advertencias) {
+    stdout.writeln(advertencia);
+  }
+
   final auth = AuthService(
     adminUser: env.adminUser,
     adminPassword: env.adminPassword,

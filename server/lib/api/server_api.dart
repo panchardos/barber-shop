@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:shelf/shelf.dart';
@@ -7,6 +8,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../auth/auth_service.dart';
 import '../database/server_database.dart';
 import '../domain/server_availability.dart';
+import '../gallery/gallery_image_types.dart';
+import '../gallery/gallery_limits.dart';
 import 'api_exception.dart';
 import 'json_helpers.dart';
 
@@ -37,6 +40,8 @@ class ServerApi {
     router.get('/api/config', _getConfig);
     router.get('/api/ocupados', _occupied);
     router.get('/api/bloqueos', _listBloqueos);
+    router.get('/api/gallery', _listGallery);
+    router.get('/api/gallery/<id>/image', _galleryImage);
     router.post('/api/appointments', _createAppointment);
 
     router.post('/api/bloqueos', _createBloqueo);
@@ -44,6 +49,10 @@ class ServerApi {
 
     router.get('/api/appointments', _listAppointments);
     router.delete('/api/appointments/<id>', _cancelAppointment);
+
+    router.post('/api/gallery', _uploadGalleryPhoto);
+    router.put('/api/gallery/order', _reorderGallery);
+    router.delete('/api/gallery/<id>', _deleteGalleryPhoto);
 
     router.post('/api/services', _createService);
     router.patch('/api/services/<id>/price', _updatePrice);
@@ -343,6 +352,125 @@ class ServerApi {
     return jsonResponse({'ok': true});
   }
 
+  Future<Response> _listGallery(Request request) async {
+    final rows = await db.listGalleryPhotos();
+    return jsonResponse(rows.map(_fotoGaleriaJson).toList());
+  }
+
+  Future<Response> _galleryImage(Request request, String id) async {
+    final row = await db.findGalleryPhoto(id);
+    if (row == null) {
+      return errorResponse(404, 'No se encontró la foto.');
+    }
+
+    final bytes = row['bytes'];
+    if (bytes is! List<int>) {
+      return errorResponse(500, 'La imagen almacenada no es válida.');
+    }
+
+    return Response.ok(
+      bytes,
+      headers: {
+        'content-type': row['content_type'] as String,
+        'cache-control': 'public, max-age=3600',
+      },
+    );
+  }
+
+  Future<Response> _uploadGalleryPhoto(Request request) async {
+    final unauthorized = _authError(request);
+    if (unauthorized != null) return unauthorized;
+
+    final body = await readJson(request);
+    final contentType = _requiredString(body, 'contentType').toLowerCase();
+    if (!allowedGalleryContentTypes.contains(contentType)) {
+      throw const ApiException(
+        400,
+        'Formato de imagen no permitido. Usá JPG, PNG o WebP.',
+      );
+    }
+
+    final dataBase64 = _requiredString(body, 'dataBase64');
+    List<int> bytes;
+    try {
+      bytes = base64Decode(dataBase64);
+    } on FormatException {
+      throw const ApiException(400, 'La imagen no es válida.');
+    }
+
+    if (bytes.isEmpty) {
+      throw const ApiException(400, 'La imagen está vacía.');
+    }
+    if (bytes.length > maxGalleryPhotoBytes) {
+      throw const ApiException(400, 'La imagen supera el máximo de 5 MB.');
+    }
+    if (detectGalleryImageContentType(bytes) != contentType) {
+      throw const ApiException(
+        400,
+        'El contenido de la imagen no coincide con el formato.',
+      );
+    }
+
+    final fotos = await db.listGalleryPhotos();
+    if (fotos.length >= maxGalleryPhotos) {
+      throw const ApiException(400, 'La galería permite hasta 12 fotos.');
+    }
+
+    final id = 'GAL-${DateTime.now().microsecondsSinceEpoch}';
+    final orden = await db.insertGalleryPhoto(
+      id: id,
+      contentType: contentType,
+      bytes: bytes,
+    );
+    return jsonResponse({
+      'id': id,
+      'contentType': contentType,
+      'orden': orden,
+    }, status: 201);
+  }
+
+  Future<Response> _reorderGallery(Request request) async {
+    final unauthorized = _authError(request);
+    if (unauthorized != null) return unauthorized;
+
+    final body = await readJson(request);
+    final idsRaw = body['ids'];
+    if (idsRaw is! List || idsRaw.any((id) => id is! String)) {
+      throw const ApiException(
+        400,
+        'El campo ids debe ser una lista de textos.',
+      );
+    }
+
+    final ids = idsRaw.cast<String>();
+    final fotos = await db.listGalleryPhotos();
+    final idsActuales = fotos.map((foto) => foto['id'] as String).toSet();
+    final idsNuevos = ids.toSet();
+    if (ids.length != fotos.length ||
+        idsNuevos.length != ids.length ||
+        !idsActuales.containsAll(idsNuevos)) {
+      throw const ApiException(
+        400,
+        'La lista de ids debe incluir todas las fotos de la galería.',
+      );
+    }
+
+    await db.reorderGalleryPhotos(ids);
+    final actualizadas = await db.listGalleryPhotos();
+    return jsonResponse(actualizadas.map(_fotoGaleriaJson).toList());
+  }
+
+  Future<Response> _deleteGalleryPhoto(Request request, String id) async {
+    final unauthorized = _authError(request);
+    if (unauthorized != null) return unauthorized;
+
+    final deleted = await db.deleteGalleryPhoto(id);
+    if (!deleted) {
+      return errorResponse(404, 'No se encontró la foto.');
+    }
+    return jsonResponse({'ok': true});
+  }
+
   Future<Response> _resetDemo(Request request) async {
     final unauthorized = _authError(request);
     if (unauthorized != null) return unauthorized;
@@ -383,6 +511,14 @@ class ServerApi {
       'horaInicio': row['hora_inicio'],
       'horaFin': row['hora_fin'],
       'motivo': row['motivo'],
+    };
+  }
+
+  Map<String, dynamic> _fotoGaleriaJson(Map<String, dynamic> row) {
+    return {
+      'id': row['id'],
+      'contentType': row['content_type'],
+      'orden': (row['orden'] as num).toInt(),
     };
   }
 

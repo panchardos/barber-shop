@@ -60,3 +60,12 @@ class AuthenticationFailureException extends DomainException {
   AuthenticationFailureException(String message)
     : super("No se pudo iniciar sesión: $message");
 }
+
+class GaleriaInvalidaException extends DomainException {
+  GaleriaInvalidaException(String message) : super("Foto inválida: $message");
+}
+
+class FotoGaleriaNotFoundException extends DomainException {
+  FotoGaleriaNotFoundException(String id)
+    : super("No se encontró la foto con el identificador: $id");
+}

@@ -6,6 +6,7 @@ import 'package:barber_shop/presentation/pages/admin_gate.dart';
 import 'package:barber_shop/presentation/pages/agenda_admin_page.dart';
 import 'package:barber_shop/presentation/pages/bloqueos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/configuracion_agenda_page.dart';
+import 'package:barber_shop/presentation/pages/galeria_admin_page.dart';
 import 'package:barber_shop/presentation/pages/historial_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/reserva_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/servicios_admin_page.dart';
@@ -48,6 +49,8 @@ void main() {
               const AdminGate(child: HistorialClientePage()),
           AppRoutes.adminBloqueos: (_) =>
               const AdminGate(child: BloqueosAdminPage()),
+          AppRoutes.adminGaleria: (_) =>
+              const AdminGate(child: GaleriaAdminPage()),
         },
       ),
     );
@@ -77,6 +80,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('SERVICIOS OFRECIDOS'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el menú del admin navega a galería', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Panel administrador'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Galería'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GALERÍA DE FOTOS'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

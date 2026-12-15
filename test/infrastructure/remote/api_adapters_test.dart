@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:barber_shop/domain/entities/cliente.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
@@ -8,6 +9,7 @@ import 'package:barber_shop/infrastructure/remote/api_auth_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_bloqueo_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_client.dart';
 import 'package:barber_shop/infrastructure/remote/api_configuracion_adapter.dart';
+import 'package:barber_shop/infrastructure/remote/api_galeria_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_servicio_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_turno_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/auth_session.dart';
@@ -331,6 +333,87 @@ void main() {
 
       await adapter.save(bloqueos.single);
       await adapter.delete('BLQ-1');
+      api.close();
+    });
+
+    test('parsea galería, sube, reordena y elimina fotos', () async {
+      session.setToken('admin-token');
+      final pedidos = <String>[];
+      final mock = MockClient((request) async {
+        pedidos.add('${request.method} ${request.url.path}');
+        if (request.method == 'GET' && request.url.path == '/api/gallery') {
+          return http.Response(
+            jsonEncode([
+              {'id': 'GAL-1', 'contentType': 'image/png', 'orden': 0},
+              {'id': 'GAL-2', 'contentType': 'image/jpeg', 'orden': 1},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'POST' && request.url.path == '/api/gallery') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['contentType'], 'image/png');
+          expect(body['dataBase64'], base64Encode([1, 2, 3]));
+          expect(request.headers['authorization'], 'Bearer admin-token');
+          return http.Response(
+            jsonEncode({
+              'id': 'GAL-3',
+              'contentType': 'image/png',
+              'orden': 2,
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/api/gallery/order') {
+          expect(jsonDecode(request.body), {
+            'ids': ['GAL-2', 'GAL-1'],
+          });
+          return http.Response(
+            jsonEncode([]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'DELETE' &&
+            request.url.path == '/api/gallery/GAL-1') {
+          return http.Response(
+            jsonEncode({'ok': true}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final api = ApiClient(
+        baseUrl: Uri.parse('http://demo.test'),
+        session: session,
+        client: mock,
+      );
+      final adapter = ApiGaleriaAdapter(api);
+
+      final fotos = await adapter.findAll();
+      expect(fotos.map((foto) => foto.id), ['GAL-1', 'GAL-2']);
+      expect(
+        fotos.first.imagenUrl,
+        'http://demo.test/api/gallery/GAL-1/image',
+      );
+
+      await adapter.subir(
+        bytes: Uint8List.fromList([1, 2, 3]),
+        contentType: 'image/png',
+      );
+      await adapter.reordenar(['GAL-2', 'GAL-1']);
+      await adapter.eliminar('GAL-1');
+
+      expect(pedidos, [
+        'GET /api/gallery',
+        'POST /api/gallery',
+        'PUT /api/gallery/order',
+        'DELETE /api/gallery/GAL-1',
+      ]);
       api.close();
     });
 

@@ -23,7 +23,7 @@ class ServerDatabase {
     final database = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 6,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seed(db);
@@ -40,6 +40,12 @@ class ServerDatabase {
             await db.execute(
               "ALTER TABLE config ADD COLUMN dias_laborales TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
             );
+          }
+          if (oldVersion < 5) {
+            await _createGaleriaTable(db);
+          }
+          if (oldVersion < 6) {
+            await _createGaleriaImportsTable(db);
           }
         },
       ),
@@ -111,6 +117,8 @@ class ServerDatabase {
     ''');
 
     await _createBloqueosTable(db);
+    await _createGaleriaTable(db);
+    await _createGaleriaImportsTable(db);
   }
 
   static Future<void> _createBloqueosTable(DatabaseExecutor db) async {
@@ -123,6 +131,27 @@ class ServerDatabase {
         hora_fin TEXT,
         motivo TEXT,
         created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> _createGaleriaTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE gallery_photos (
+        id TEXT PRIMARY KEY,
+        content_type TEXT NOT NULL,
+        bytes BLOB NOT NULL,
+        orden INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> _createGaleriaImportsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE gallery_imports (
+        nombre_archivo TEXT PRIMARY KEY,
+        imported_at TEXT NOT NULL
       )
     ''');
   }
@@ -359,10 +388,117 @@ class ServerDatabase {
     return count > 0;
   }
 
+  Future<List<Map<String, dynamic>>> listGalleryPhotos() {
+    return _db.query(
+      'gallery_photos',
+      columns: ['id', 'content_type', 'orden', 'created_at'],
+      orderBy: 'orden ASC, created_at ASC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> findGalleryPhoto(String id) async {
+    final rows = await _db.query(
+      'gallery_photos',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<int> insertGalleryPhoto({
+    required String id,
+    required String contentType,
+    required List<int> bytes,
+  }) {
+    return _db.transaction((txn) async {
+      final result = await txn.rawQuery(
+        'SELECT COALESCE(MAX(orden), -1) + 1 AS siguiente FROM gallery_photos',
+      );
+      final orden = (result.first['siguiente'] as num).toInt();
+      await txn.insert('gallery_photos', {
+        'id': id,
+        'content_type': contentType,
+        'bytes': bytes,
+        'orden': orden,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      return orden;
+    });
+  }
+
+  Future<bool> deleteGalleryPhoto(String id) async {
+    final count = await _db.delete(
+      'gallery_photos',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
+  }
+
+  Future<void> reorderGalleryPhotos(List<String> ids) async {
+    await _db.transaction((txn) async {
+      for (var i = 0; i < ids.length; i++) {
+        await txn.update(
+          'gallery_photos',
+          {'orden': i},
+          where: 'id = ?',
+          whereArgs: [ids[i]],
+        );
+      }
+    });
+  }
+
+  Future<Set<String>> importedGalleryFiles() async {
+    final rows = await _db.query(
+      'gallery_imports',
+      columns: ['nombre_archivo'],
+    );
+    return rows.map((row) => row['nombre_archivo'] as String).toSet();
+  }
+
+  Future<int?> importGalleryPhoto({
+    required String id,
+    required String contentType,
+    required List<int> bytes,
+    required String nombreArchivo,
+  }) {
+    return _db.transaction((txn) async {
+      final existente = await txn.query(
+        'gallery_imports',
+        columns: ['nombre_archivo'],
+        where: 'nombre_archivo = ?',
+        whereArgs: [nombreArchivo],
+        limit: 1,
+      );
+      if (existente.isNotEmpty) return null;
+
+      final result = await txn.rawQuery(
+        'SELECT COALESCE(MAX(orden), -1) + 1 AS siguiente FROM gallery_photos',
+      );
+      final orden = (result.first['siguiente'] as num).toInt();
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      await txn.insert('gallery_photos', {
+        'id': id,
+        'content_type': contentType,
+        'bytes': bytes,
+        'orden': orden,
+        'created_at': now,
+      });
+      await txn.insert('gallery_imports', {
+        'nombre_archivo': nombreArchivo,
+        'imported_at': now,
+      });
+      return orden;
+    });
+  }
+
   Future<void> resetDemo() async {
     await _db.transaction((txn) async {
       await txn.delete('appointments');
       await txn.delete('bloqueos');
+      await txn.delete('gallery_photos');
       await txn.delete('services');
       await txn.delete('config');
       await _seed(txn);

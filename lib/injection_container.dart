@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'domain/ports/auth_repository.dart';
 import 'domain/ports/bloqueo_repository.dart';
 import 'domain/ports/configuracion_repository.dart';
+import 'domain/ports/galeria_repository.dart';
 import 'domain/ports/servicio_repository.dart';
 import 'domain/ports/turno_repository.dart';
 import 'domain/services/disponibilidad_horaria_service.dart';
@@ -15,6 +16,7 @@ import 'domain/services/disponibilidad_horaria_service.dart';
 import 'infrastructure/adapters/allow_all_auth_adapter.dart';
 import 'infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'infrastructure/adapters/in_memory_configuracion_adapter.dart';
+import 'infrastructure/adapters/in_memory_galeria_adapter.dart';
 import 'infrastructure/adapters/in_memory_servicio_adapter.dart';
 import 'infrastructure/adapters/in_memory_turno_adapter.dart';
 import 'infrastructure/adapters/shared_preferences_config_adapter.dart';
@@ -26,6 +28,7 @@ import 'infrastructure/remote/api_auth_adapter.dart';
 import 'infrastructure/remote/api_bloqueo_adapter.dart';
 import 'infrastructure/remote/api_client.dart';
 import 'infrastructure/remote/api_configuracion_adapter.dart';
+import 'infrastructure/remote/api_galeria_adapter.dart';
 import 'infrastructure/remote/api_servicio_adapter.dart';
 import 'infrastructure/remote/api_turno_adapter.dart';
 import 'infrastructure/remote/auth_session.dart';
@@ -39,14 +42,18 @@ import 'application/use_cases/configurar_agenda.dart';
 import 'application/use_cases/crear_bloqueo.dart';
 import 'application/use_cases/crear_servicio.dart';
 import 'application/use_cases/eliminar_bloqueo.dart';
+import 'application/use_cases/eliminar_foto_galeria.dart';
 import 'application/use_cases/iniciar_sesion_admin.dart';
 import 'application/use_cases/observar_sesion_admin.dart';
 import 'application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'application/use_cases/obtener_catalogo_servicios.dart';
 import 'application/use_cases/obtener_configuracion_agenda.dart';
+import 'application/use_cases/obtener_galeria.dart';
 import 'application/use_cases/obtener_historial_cliente.dart';
 import 'application/use_cases/obtener_horarios_disponibles.dart';
 import 'application/use_cases/obtener_turnos_por_dia.dart';
+import 'application/use_cases/reordenar_galeria.dart';
+import 'application/use_cases/subir_foto_galeria.dart';
 import 'application/use_cases/verificar_sesion_admin.dart';
 
 // BLoCs (Presentación)
@@ -54,6 +61,7 @@ import 'presentation/blocs/agenda_admin/agenda_admin_bloc.dart';
 import 'presentation/blocs/auth/auth_bloc.dart';
 import 'presentation/blocs/bloqueos_admin/bloqueos_admin_bloc.dart';
 import 'presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
+import 'presentation/blocs/galeria/galeria_bloc.dart';
 import 'presentation/blocs/historial_cliente/historial_cliente_bloc.dart';
 import 'presentation/blocs/reserva/reserva_bloc.dart';
 import 'presentation/blocs/servicios_admin/servicios_admin_bloc.dart';
@@ -107,6 +115,7 @@ Future<void> _registerLocalAdapters() async {
   );
 
   getIt.registerSingleton<AuthRepository>(AllowAllAuthAdapter());
+  getIt.registerSingleton<GaleriaRepository>(InMemoryGaleriaAdapter());
 }
 
 void _registerMemoryAdapters() {
@@ -117,6 +126,7 @@ void _registerMemoryAdapters() {
     InMemoryConfiguracionAdapter(),
   );
   getIt.registerSingleton<AuthRepository>(AllowAllAuthAdapter());
+  getIt.registerSingleton<GaleriaRepository>(InMemoryGaleriaAdapter());
 }
 
 Future<void> _registerRemoteAdapters() async {
@@ -146,6 +156,9 @@ Future<void> _registerRemoteAdapters() async {
   );
   getIt.registerLazySingleton<AuthRepository>(
     () => ApiAuthAdapter(apiClient, session),
+  );
+  getIt.registerLazySingleton<GaleriaRepository>(
+    () => ApiGaleriaAdapter(apiClient),
   );
 }
 
@@ -226,6 +239,18 @@ void _registerUseCases() {
   getIt.registerLazySingleton<ObtenerBloqueosPorDiaUseCase>(
     () => ObtenerBloqueosPorDiaUseCase(getIt<BloqueoRepository>()),
   );
+  getIt.registerLazySingleton<ObtenerGaleriaUseCase>(
+    () => ObtenerGaleriaUseCase(getIt<GaleriaRepository>()),
+  );
+  getIt.registerLazySingleton<SubirFotoGaleriaUseCase>(
+    () => SubirFotoGaleriaUseCase(getIt<GaleriaRepository>()),
+  );
+  getIt.registerLazySingleton<EliminarFotoGaleriaUseCase>(
+    () => EliminarFotoGaleriaUseCase(getIt<GaleriaRepository>()),
+  );
+  getIt.registerLazySingleton<ReordenarGaleriaUseCase>(
+    () => ReordenarGaleriaUseCase(getIt<GaleriaRepository>()),
+  );
 }
 
 void _registerAuthUseCases() {
@@ -281,6 +306,15 @@ void _registerBlocs() {
       getIt<ObtenerBloqueosPorDiaUseCase>(),
       getIt<CrearBloqueoUseCase>(),
       getIt<EliminarBloqueoUseCase>(),
+    ),
+  );
+
+  getIt.registerFactory<GaleriaBloc>(
+    () => GaleriaBloc(
+      getIt<ObtenerGaleriaUseCase>(),
+      getIt<SubirFotoGaleriaUseCase>(),
+      getIt<EliminarFotoGaleriaUseCase>(),
+      getIt<ReordenarGaleriaUseCase>(),
     ),
   );
 

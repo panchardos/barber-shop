@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:barber_shop/domain/entities/bloqueo.dart';
 import 'package:barber_shop/domain/entities/configuracion_agenda.dart';
 import 'package:barber_shop/domain/entities/estado_turno.dart';
+import 'package:barber_shop/domain/entities/foto_galeria.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
 import 'package:barber_shop/domain/exceptions/domain_exceptions.dart';
 import 'package:barber_shop/domain/ports/auth_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
+import 'package:barber_shop/domain/ports/galeria_repository.dart';
 import 'package:barber_shop/domain/ports/servicio_repository.dart';
 import 'package:barber_shop/domain/ports/turno_repository.dart';
 
@@ -227,4 +230,87 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   Future<void> dispose() => _sesionExpirada.close();
+}
+
+class FakeGaleriaRepository implements GaleriaRepository {
+  final List<FotoGaleria> fotos = [];
+  bool failOnFindAll = false;
+  bool failOnSubir = false;
+  bool failOnEliminar = false;
+  bool failOnReordenar = false;
+  int _secuencia = 0;
+
+  @override
+  Future<List<FotoGaleria>> findAll() async {
+    if (failOnFindAll) {
+      throw PersistenceFailureException('Fallo simulado al cargar la galería');
+    }
+    final ordenadas = [...fotos]..sort((a, b) => a.orden.compareTo(b.orden));
+    return List.unmodifiable(ordenadas);
+  }
+
+  @override
+  Future<void> subir({
+    required Uint8List bytes,
+    required String contentType,
+  }) async {
+    if (failOnSubir) {
+      throw PersistenceFailureException('Fallo simulado al subir la foto');
+    }
+    final id = 'GAL-${++_secuencia}';
+    fotos.add(
+      FotoGaleria(
+        id: id,
+        imagenUrl: 'http://demo.test/api/gallery/$id/image',
+        orden: fotos.length,
+      ),
+    );
+  }
+
+  @override
+  Future<void> eliminar(String id) async {
+    if (failOnEliminar) {
+      throw PersistenceFailureException('Fallo simulado al eliminar la foto');
+    }
+    final index = fotos.indexWhere((foto) => foto.id == id);
+    if (index < 0) {
+      throw FotoGaleriaNotFoundException(id);
+    }
+    fotos.removeAt(index);
+    _reindexar();
+  }
+
+  @override
+  Future<void> reordenar(List<String> ids) async {
+    if (failOnReordenar) {
+      throw PersistenceFailureException(
+        'Fallo simulado al reordenar la galería',
+      );
+    }
+    final porId = {for (final foto in fotos) foto.id: foto};
+    final reordenadas = <FotoGaleria>[];
+    for (var i = 0; i < ids.length; i++) {
+      final foto = porId[ids[i]];
+      if (foto == null) {
+        throw PersistenceFailureException('Lista de fotos inválida');
+      }
+      reordenadas.add(
+        FotoGaleria(id: foto.id, imagenUrl: foto.imagenUrl, orden: i),
+      );
+    }
+    fotos
+      ..clear()
+      ..addAll(reordenadas);
+  }
+
+  void _reindexar() {
+    for (var i = 0; i < fotos.length; i++) {
+      final foto = fotos[i];
+      fotos[i] = FotoGaleria(
+        id: foto.id,
+        imagenUrl: foto.imagenUrl,
+        orden: i,
+      );
+    }
+  }
 }
