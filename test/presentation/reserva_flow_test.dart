@@ -45,6 +45,25 @@ void main() {
     await tester.pumpWidget(app(home: const ReservaClientePage()));
     await tester.pumpAndSettle();
 
+    // Elegir mañana evita que el test dependa de la hora del día: después del
+    // cierre no quedan horarios disponibles para hoy.
+    final hoy = DateTime.now();
+    final manana = DateTime(hoy.year, hoy.month, hoy.day + 1);
+    if (manana.month != hoy.month) {
+      final context = tester.element(find.byType(CalendarDatePicker));
+      final l10n = MaterialLocalizations.of(context);
+      await tester.tap(find.byTooltip(l10n.nextMonthTooltip));
+      await tester.pumpAndSettle();
+    }
+    final diaManana = find.descendant(
+      of: find.byType(CalendarDatePicker),
+      matching: find.text('${manana.day}'),
+    );
+    await tester.ensureVisible(diaManana);
+    await tester.pumpAndSettle();
+    await tester.tap(diaManana);
+    await tester.pumpAndSettle();
+
     final slot = find
         .descendant(
           of: find.byType(TimeSlotGrid),
