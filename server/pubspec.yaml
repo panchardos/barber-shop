@@ -6,6 +6,7 @@ version: 0.1.0
 environment:
   sdk: ^3.11.4
 dependencies:
+  crypto: ^3.0.8
   dotenv: ^4.2.0
   path: ^1.9.1
   shelf: ^1.4.3

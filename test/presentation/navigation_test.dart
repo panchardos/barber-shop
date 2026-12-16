@@ -4,6 +4,7 @@ import 'package:barber_shop/presentation/blocs/auth/auth_bloc.dart';
 import 'package:barber_shop/presentation/blocs/auth/auth_event.dart';
 import 'package:barber_shop/presentation/pages/admin_gate.dart';
 import 'package:barber_shop/presentation/pages/agenda_admin_page.dart';
+import 'package:barber_shop/presentation/pages/barberos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/bloqueos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/configuracion_agenda_page.dart';
 import 'package:barber_shop/presentation/pages/galeria_admin_page.dart';
@@ -42,15 +43,23 @@ void main() {
           AppRoutes.reserva: (_) => const ReservaClientePage(),
           AppRoutes.admin: (_) => const AdminGate(child: AgendaAdminPage()),
           AppRoutes.adminServicios: (_) =>
-              const AdminGate(child: ServiciosAdminPage()),
-          AppRoutes.adminConfiguracion: (_) =>
-              const AdminGate(child: ConfiguracionAgendaPage()),
-          AppRoutes.adminHistorial: (_) =>
-              const AdminGate(child: HistorialClientePage()),
-          AppRoutes.adminBloqueos: (_) =>
-              const AdminGate(child: BloqueosAdminPage()),
+              const AdminGate(soloAdmin: true, child: ServiciosAdminPage()),
+          AppRoutes.adminConfiguracion: (_) => const AdminGate(
+            soloAdmin: true,
+            child: ConfiguracionAgendaPage(),
+          ),
+          AppRoutes.adminHistorial: (_) => const AdminGate(
+            soloAdmin: true,
+            child: HistorialClientePage(),
+          ),
+          AppRoutes.adminBloqueos: (_) => const AdminGate(
+            soloAdmin: true,
+            child: BloqueosAdminPage(),
+          ),
           AppRoutes.adminGaleria: (_) =>
-              const AdminGate(child: GaleriaAdminPage()),
+              const AdminGate(soloAdmin: true, child: GaleriaAdminPage()),
+          AppRoutes.adminBarberos: (_) =>
+              const AdminGate(soloAdmin: true, child: BarberosAdminPage()),
         },
       ),
     );
@@ -95,6 +104,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('GALERÍA DE FOTOS'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el menú del admin navega a barberos', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Panel administrador'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Barberos'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('BARBEROS'), findsOneWidget);
+    expect(find.text('NUEVO BARBERO'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

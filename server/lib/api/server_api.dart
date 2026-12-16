@@ -6,6 +6,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../auth/auth_service.dart';
+import '../auth/password_hasher.dart';
 import '../database/server_database.dart';
 import '../domain/server_availability.dart';
 import '../gallery/gallery_image_types.dart';
@@ -40,6 +41,7 @@ class ServerApi {
     router.get('/api/config', _getConfig);
     router.get('/api/ocupados', _occupied);
     router.get('/api/bloqueos', _listBloqueos);
+    router.get('/api/barbers/active', _listActiveBarbers);
     router.get('/api/gallery', _listGallery);
     router.get('/api/gallery/<id>/image', _galleryImage);
     router.post('/api/appointments', _createAppointment);
@@ -49,6 +51,10 @@ class ServerApi {
 
     router.get('/api/appointments', _listAppointments);
     router.delete('/api/appointments/<id>', _cancelAppointment);
+
+    router.get('/api/barbers', _listBarbers);
+    router.post('/api/barbers', _createBarber);
+    router.patch('/api/barbers/<id>', _updateBarber);
 
     router.post('/api/gallery', _uploadGalleryPhoto);
     router.put('/api/gallery/order', _reorderGallery);
@@ -65,11 +71,28 @@ class ServerApi {
         .addHandler(router.call);
   }
 
-  Response? _authError(Request request) {
-    if (!auth.validate(bearerToken(request))) {
-      return errorResponse(401, 'No autorizado.');
+  Future<(Response?, AuthTokenInfo?)> _autenticar(
+    Request request, {
+    bool soloAdmin = false,
+  }) async {
+    final info = auth.validateToken(bearerToken(request));
+    if (info == null) {
+      return (errorResponse(401, 'No autorizado.'), null);
     }
-    return null;
+
+    if (info.esBarbero) {
+      final barberoId = info.barberId;
+      final barbero = barberoId == null ? null : await db.findBarber(barberoId);
+      if (barbero == null || (barbero['activo'] as int? ?? 0) != 1) {
+        return (errorResponse(401, 'No autorizado.'), null);
+      }
+    }
+
+    if (soloAdmin && !info.esAdmin) {
+      return (errorResponse(403, 'No tenés permisos suficientes.'), null);
+    }
+
+    return (null, info);
   }
 
   Future<Response> _login(Request request) async {
@@ -77,14 +100,39 @@ class ServerApi {
     final usuario = _requiredString(body, 'usuario');
     final password = _requiredString(body, 'password');
 
-    final token = auth.login(usuario, password);
-    if (token == null) {
-      return errorResponse(401, 'Credenciales inválidas.');
+    final adminToken = auth.login(usuario, password);
+    if (adminToken != null) {
+      return _sessionResponse(auth.validateToken(adminToken)!, nombre: usuario);
     }
 
+    final barbero = await db.findBarberByUsuario(usuario);
+    if (barbero != null &&
+        (barbero['activo'] as int? ?? 0) == 1 &&
+        PasswordHasher.verifyPassword(
+          password: password,
+          hash: barbero['password_hash'] as String? ?? '',
+          salt: barbero['password_salt'] as String? ?? '',
+        )) {
+      final token = auth.createToken(
+        role: 'barbero',
+        barberId: barbero['id'] as String,
+      );
+      return _sessionResponse(
+        auth.validateToken(token)!,
+        nombre: barbero['nombre'] as String,
+      );
+    }
+
+    return errorResponse(401, 'Credenciales inválidas.');
+  }
+
+  Response _sessionResponse(AuthTokenInfo info, {required String nombre}) {
     return jsonResponse({
-      'token': token,
-      'expiresAt': auth.expiryFor(token)?.toUtc().toIso8601String(),
+      'token': info.token,
+      'expiresAt': info.expiresAt.toUtc().toIso8601String(),
+      'rol': info.role,
+      'barberoId': info.barberId,
+      'nombre': nombre,
     });
   }
 
@@ -99,7 +147,7 @@ class ServerApi {
   }
 
   Future<Response> _createService(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -130,7 +178,7 @@ class ServerApi {
   }
 
   Future<Response> _updatePrice(Request request, String id) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -154,7 +202,7 @@ class ServerApi {
   }
 
   Future<Response> _updateConfig(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -190,17 +238,24 @@ class ServerApi {
   Future<Response> _occupied(Request request) async {
     final fecha = request.url.queryParameters['fecha']?.trim() ?? '';
     _validarFecha(fecha);
-    final rows = await db.occupiedByDate(fecha);
+    final barberoId = _queryBarberoId(request);
+    final rows = await db.occupiedByDate(fecha, barberoId: barberoId);
     return jsonResponse(
       rows
           .map(
             (row) => {
               'hora': row['hora'],
               'duracionMinutos': row['servicio_duracion'],
+              'barberoId': row['barbero_id'],
             },
           )
           .toList(),
     );
+  }
+
+  String? _queryBarberoId(Request request) {
+    final barberoId = request.url.queryParameters['barberoId']?.trim();
+    return barberoId == null || barberoId.isEmpty ? null : barberoId;
   }
 
   Future<Response> _listBloqueos(Request request) async {
@@ -211,7 +266,7 @@ class ServerApi {
   }
 
   Future<Response> _createBloqueo(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -255,7 +310,7 @@ class ServerApi {
   }
 
   Future<Response> _deleteBloqueo(Request request, String id) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final deleted = await db.deleteBloqueo(id);
@@ -282,18 +337,66 @@ class ServerApi {
     }
 
     final config = await db.getConfig();
-    final occupied = await db.occupiedByDate(fechaYMD);
     final bloqueos = await db.listBloqueos(fechaYMD);
-    final disponible = ServerAvailability.isAvailable(
-      fechaYMD: fechaYMD,
-      hora: hora,
-      config: config,
-      service: service,
-      occupied: occupied,
-      bloqueos: bloqueos,
-    );
 
-    if (!disponible) {
+    final tokenInfo = auth.validateToken(bearerToken(request));
+    AuthTokenInfo? barberoLogueado;
+    if (tokenInfo != null && tokenInfo.esBarbero) {
+      final barberoId = tokenInfo.barberId;
+      final barbero = barberoId == null ? null : await db.findBarber(barberoId);
+      if (barbero != null && (barbero['activo'] as int? ?? 0) == 1) {
+        barberoLogueado = tokenInfo;
+      }
+    }
+
+    String? barberoIdSolicitado = (body['barberoId'] as String?)?.trim();
+    if (barberoIdSolicitado != null && barberoIdSolicitado.isEmpty) {
+      barberoIdSolicitado = null;
+    }
+
+    if (barberoLogueado != null) {
+      if (barberoIdSolicitado != null &&
+          barberoIdSolicitado != barberoLogueado.barberId) {
+        return errorResponse(
+          403,
+          'Un barbero solo puede agendar sus propios turnos.',
+        );
+      }
+      barberoIdSolicitado = barberoLogueado.barberId;
+    }
+
+    List<Map<String, dynamic>> candidatos;
+    if (barberoIdSolicitado != null) {
+      final barbero = await db.findBarber(barberoIdSolicitado);
+      if (barbero == null || (barbero['activo'] as int? ?? 0) != 1) {
+        return errorResponse(409, 'El horario no está disponible.');
+      }
+      candidatos = [barbero];
+    } else {
+      candidatos = await db.listBarbers(soloActivos: true);
+    }
+
+    Map<String, dynamic>? barberoElegido;
+    for (final barbero in candidatos) {
+      final occupied = await db.occupiedByDate(
+        fechaYMD,
+        barberoId: barbero['id'] as String,
+      );
+      final disponible = ServerAvailability.isAvailable(
+        fechaYMD: fechaYMD,
+        hora: hora,
+        config: config,
+        service: service,
+        occupied: occupied,
+        bloqueos: bloqueos,
+      );
+      if (disponible) {
+        barberoElegido = barbero;
+        break;
+      }
+    }
+
+    if (barberoElegido == null) {
       return errorResponse(409, 'El horario no está disponible.');
     }
 
@@ -302,28 +405,54 @@ class ServerApi {
         ? 'TRN-${DateTime.now().microsecondsSinceEpoch}'
         : idBody;
 
-    await db.insertAppointment(
-      id: id,
-      clienteNombre: clienteNombre,
-      clienteTelefono: clienteTelefono,
-      servicioId: servicioId,
-      servicioNombre: service['nombre'] as String,
-      servicioDuracion: service['duracion_minutos'] as int,
-      servicioPrecio: (service['precio'] as num).toDouble(),
-      fechaYMD: fechaYMD,
-      hora: hora,
-    );
+    try {
+      await db.insertAppointment(
+        id: id,
+        clienteNombre: clienteNombre,
+        clienteTelefono: clienteTelefono,
+        servicioId: servicioId,
+        servicioNombre: service['nombre'] as String,
+        servicioDuracion: service['duracion_minutos'] as int,
+        servicioPrecio: (service['precio'] as num).toDouble(),
+        fechaYMD: fechaYMD,
+        hora: hora,
+        barberoId: barberoElegido['id'] as String,
+        barberoNombre: barberoElegido['nombre'] as String,
+      );
+    } on DatabaseException {
+      return errorResponse(409, 'El horario no está disponible.');
+    }
 
     final appointment = await db.findAppointment(id);
     return jsonResponse(_appointmentJson(appointment!), status: 201);
   }
 
   Future<Response> _listAppointments(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, info) = await _autenticar(request);
     if (unauthorized != null) return unauthorized;
 
     final fecha = request.url.queryParameters['fecha']?.trim();
     final telefono = request.url.queryParameters['telefono']?.trim();
+
+    if (info!.esBarbero) {
+      if (telefono != null && telefono.isNotEmpty) {
+        return errorResponse(
+          403,
+          'No tenés permisos para consultar el historial.',
+        );
+      }
+      if (fecha == null || fecha.isEmpty) {
+        throw const ApiException(
+          400,
+          'Indicá fecha para consultar la agenda.',
+        );
+      }
+      final rows = await db.appointmentsByDate(
+        fecha,
+        barberoId: info.barberId,
+      );
+      return jsonResponse(rows.map(_appointmentJson).toList());
+    }
 
     if ((fecha == null || fecha.isEmpty) &&
         (telefono == null || telefono.isEmpty)) {
@@ -334,15 +463,29 @@ class ServerApi {
     }
 
     final rows = fecha != null && fecha.isNotEmpty
-        ? await db.appointmentsByDate(fecha)
+        ? await db.appointmentsByDate(
+            fecha,
+            barberoId: _queryBarberoId(request),
+          )
         : await db.appointmentsByPhone(telefono!);
 
     return jsonResponse(rows.map(_appointmentJson).toList());
   }
 
   Future<Response> _cancelAppointment(Request request, String id) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, info) = await _autenticar(request);
     if (unauthorized != null) return unauthorized;
+
+    final appointment = await db.findAppointment(id);
+    if (appointment == null) {
+      return errorResponse(404, 'Turno no encontrado.');
+    }
+    if (info!.esBarbero && appointment['barbero_id'] != info.barberId) {
+      return errorResponse(
+        403,
+        'No podés cancelar turnos de otro barbero.',
+      );
+    }
 
     final canceled = await db.cancelAppointment(id);
     if (!canceled) {
@@ -350,6 +493,118 @@ class ServerApi {
     }
 
     return jsonResponse({'ok': true});
+  }
+
+  Future<Response> _listActiveBarbers(Request request) async {
+    final rows = await db.listBarbers(soloActivos: true);
+    return jsonResponse(
+      rows
+          .map(
+            (row) => {
+              'id': row['id'],
+              'nombre': row['nombre'],
+            },
+          )
+          .toList(),
+    );
+  }
+
+  Future<Response> _listBarbers(Request request) async {
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
+    if (unauthorized != null) return unauthorized;
+
+    final rows = await db.listBarbers();
+    return jsonResponse(rows.map(_barberoJson).toList());
+  }
+
+  Future<Response> _createBarber(Request request) async {
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
+    if (unauthorized != null) return unauthorized;
+
+    final body = await readJson(request);
+    final nombre = _requiredString(body, 'nombre');
+    final usuario = _requiredString(body, 'usuario');
+    final password = _requiredString(body, 'password');
+
+    final existente = await db.findBarberByUsuario(usuario);
+    if (existente != null) {
+      throw const ApiException(409, 'Ya existe un barbero con ese usuario.');
+    }
+
+    final id = 'BAR-${DateTime.now().microsecondsSinceEpoch}';
+    final salt = PasswordHasher.generateSalt();
+    final hash = PasswordHasher.hashPassword(password, salt);
+    await db.insertBarber(
+      id: id,
+      nombre: nombre,
+      usuario: usuario,
+      passwordHash: hash,
+      passwordSalt: salt,
+    );
+
+    final row = await db.findBarber(id);
+    return jsonResponse(_barberoJson(row!), status: 201);
+  }
+
+  Future<Response> _updateBarber(Request request, String id) async {
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
+    if (unauthorized != null) return unauthorized;
+
+    final existente = await db.findBarber(id);
+    if (existente == null) {
+      return errorResponse(404, 'Barbero no encontrado.');
+    }
+
+    final body = await readJson(request);
+    final nombre = body.containsKey('nombre')
+        ? _requiredString(body, 'nombre')
+        : existente['nombre'] as String;
+    final usuario = body.containsKey('usuario')
+        ? _requiredString(body, 'usuario')
+        : existente['usuario'] as String;
+
+    final activoRaw = body['activo'];
+    final bool activo;
+    if (activoRaw == null) {
+      activo = (existente['activo'] as int? ?? 0) == 1;
+    } else if (activoRaw is bool) {
+      activo = activoRaw;
+    } else {
+      throw const ApiException(400, 'El campo activo debe ser booleano.');
+    }
+
+    final porUsuario = await db.findBarberByUsuario(usuario);
+    if (porUsuario != null && porUsuario['id'] != id) {
+      throw const ApiException(409, 'Ya existe un barbero con ese usuario.');
+    }
+
+    String? passwordHash;
+    String? passwordSalt;
+    final passwordRaw = body['password'];
+    if (passwordRaw != null) {
+      if (passwordRaw is! String) {
+        throw const ApiException(400, 'El campo password debe ser texto.');
+      }
+      if (passwordRaw.isNotEmpty) {
+        passwordSalt = PasswordHasher.generateSalt();
+        passwordHash = PasswordHasher.hashPassword(passwordRaw, passwordSalt);
+      }
+    }
+
+    final updated = await db.updateBarber(
+      id: id,
+      nombre: nombre,
+      usuario: usuario,
+      activo: activo,
+      passwordHash: passwordHash,
+      passwordSalt: passwordSalt,
+    );
+    if (!updated) {
+      return errorResponse(404, 'Barbero no encontrado.');
+    }
+
+    final row = await db.findBarber(id);
+    return jsonResponse(_barberoJson(row!));
   }
 
   Future<Response> _listGallery(Request request) async {
@@ -378,7 +633,7 @@ class ServerApi {
   }
 
   Future<Response> _uploadGalleryPhoto(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -430,7 +685,7 @@ class ServerApi {
   }
 
   Future<Response> _reorderGallery(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final body = await readJson(request);
@@ -461,7 +716,7 @@ class ServerApi {
   }
 
   Future<Response> _deleteGalleryPhoto(Request request, String id) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     final deleted = await db.deleteGalleryPhoto(id);
@@ -472,7 +727,7 @@ class ServerApi {
   }
 
   Future<Response> _resetDemo(Request request) async {
-    final unauthorized = _authError(request);
+    final (unauthorized, _) = await _autenticar(request, soloAdmin: true);
     if (unauthorized != null) return unauthorized;
 
     if (!demoResetEnabled) {
@@ -522,6 +777,15 @@ class ServerApi {
     };
   }
 
+  Map<String, dynamic> _barberoJson(Map<String, dynamic> row) {
+    return {
+      'id': row['id'],
+      'nombre': row['nombre'],
+      'usuario': row['usuario'],
+      'activo': (row['activo'] as int? ?? 0) == 1,
+    };
+  }
+
   Map<String, dynamic> _appointmentJson(Map<String, dynamic> row) {
     return {
       'id': row['id'],
@@ -533,6 +797,8 @@ class ServerApi {
       'servicioPrecio': (row['servicio_precio'] as num).toDouble(),
       'fechaYMD': row['fecha_ymd'],
       'hora': row['hora'],
+      'barberoId': row['barbero_id'],
+      'barberoNombre': row['barbero_nombre'],
       'estado': row['estado'],
     };
   }

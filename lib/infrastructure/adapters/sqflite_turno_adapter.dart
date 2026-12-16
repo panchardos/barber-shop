@@ -51,7 +51,8 @@ class SqfliteTurnoAdapter implements TurnoRepository {
   }
 
   @override
-  Future<List<Turno>> findByDate(String fechaYMD) async {
+  Future<List<Turno>> findByDate(String fechaYMD, {String? barberoId}) async {
+    // En modo local hay una sola agenda: se ignora el filtro por barbero.
     final result = _cache
         .where(
           (t) =>
@@ -60,6 +61,11 @@ class SqfliteTurnoAdapter implements TurnoRepository {
         .toList();
     result.sort((a, b) => a.hora.compareTo(b.hora));
     return result;
+  }
+
+  @override
+  Future<List<Turno>> findOcupadosByDate(String fechaYMD) {
+    return findByDate(fechaYMD);
   }
 
   @override

@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:barber_shop/domain/entities/barbero.dart';
 import 'package:barber_shop/domain/entities/bloqueo.dart';
 import 'package:barber_shop/domain/entities/configuracion_agenda.dart';
 import 'package:barber_shop/domain/entities/estado_turno.dart';
 import 'package:barber_shop/domain/entities/foto_galeria.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
+import 'package:barber_shop/domain/entities/sesion_usuario.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
 import 'package:barber_shop/domain/exceptions/domain_exceptions.dart';
 import 'package:barber_shop/domain/ports/auth_repository.dart';
+import 'package:barber_shop/domain/ports/barbero_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
 import 'package:barber_shop/domain/ports/galeria_repository.dart';
@@ -37,13 +40,22 @@ class FakeTurnoRepository implements TurnoRepository {
   }
 
   @override
-  Future<List<Turno>> findByDate(String fechaYMD) async {
+  Future<List<Turno>> findByDate(String fechaYMD, {String? barberoId}) async {
     return turnos
         .where(
           (t) =>
-              t.fechaYMD == fechaYMD && t.estado == EstadoTurno.reservado,
+              t.fechaYMD == fechaYMD &&
+              t.estado == EstadoTurno.reservado &&
+              (barberoId == null ||
+                  t.barberoId == null ||
+                  t.barberoId == barberoId),
         )
         .toList();
+  }
+
+  @override
+  Future<List<Turno>> findOcupadosByDate(String fechaYMD) {
+    return findByDate(fechaYMD);
   }
 
   @override
@@ -191,6 +203,9 @@ class FakeAuthRepository implements AuthRepository {
   bool autenticado = false;
   bool failOnLogin = false;
   String? _token;
+  RolUsuario rol = RolUsuario.admin;
+  String? barberoId;
+  String nombre = 'Administrador';
   final StreamController<void> _sesionExpirada =
       StreamController<void>.broadcast();
 
@@ -217,6 +232,11 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   String? get token => _token;
+
+  @override
+  SesionUsuario? get sesionActual => autenticado
+      ? SesionUsuario(rol: rol, barberoId: barberoId, nombre: nombre)
+      : null;
 
   @override
   Stream<void> get sesionExpirada => _sesionExpirada.stream;
@@ -312,5 +332,98 @@ class FakeGaleriaRepository implements GaleriaRepository {
         orden: i,
       );
     }
+  }
+}
+
+class FakeBarberoRepository implements BarberoRepository {
+  final List<Barbero> barberos;
+  bool failOnFind = false;
+  bool failOnSave = false;
+
+  FakeBarberoRepository({List<Barbero>? barberos})
+    : barberos =
+          barberos ??
+          [
+            const Barbero(
+              id: 'BAR-1',
+              nombre: 'Barbero 1',
+              usuario: 'barbero1',
+              activo: true,
+            ),
+          ];
+
+  @override
+  Future<List<Barbero>> findActivos() async {
+    if (failOnFind) {
+      throw PersistenceFailureException('Fallo simulado al cargar barberos');
+    }
+    return barberos.where((barbero) => barbero.activo).toList();
+  }
+
+  @override
+  Future<List<Barbero>> findAll() async {
+    if (failOnFind) {
+      throw PersistenceFailureException('Fallo simulado al cargar barberos');
+    }
+    return List.unmodifiable(barberos);
+  }
+
+  @override
+  Future<void> crear({
+    required String nombre,
+    required String usuario,
+    required String password,
+  }) async {
+    if (failOnSave) {
+      throw PersistenceFailureException('Fallo simulado al guardar barbero');
+    }
+    final existe = barberos.any(
+      (barbero) => barbero.usuario.toLowerCase() == usuario.toLowerCase(),
+    );
+    if (existe) {
+      throw PersistenceFailureException(
+        'Ya existe un barbero con ese usuario.',
+      );
+    }
+    barberos.add(
+      Barbero(
+        id: 'BAR-${barberos.length + 1}',
+        nombre: nombre,
+        usuario: usuario,
+        activo: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> actualizar({
+    required String id,
+    required String nombre,
+    required String usuario,
+    required bool activo,
+    String? password,
+  }) async {
+    if (failOnSave) {
+      throw PersistenceFailureException('Fallo simulado al guardar barbero');
+    }
+    final index = barberos.indexWhere((barbero) => barbero.id == id);
+    if (index < 0) {
+      throw PersistenceFailureException('Barbero no encontrado.');
+    }
+    final existe = barberos.any(
+      (barbero) =>
+          barbero.id != id &&
+          barbero.usuario.toLowerCase() == usuario.toLowerCase(),
+    );
+    if (existe) {
+      throw PersistenceFailureException(
+        'Ya existe un barbero con ese usuario.',
+      );
+    }
+    barberos[index] = barberos[index].copyWith(
+      nombre: nombre,
+      usuario: usuario,
+      activo: activo,
+    );
   }
 }

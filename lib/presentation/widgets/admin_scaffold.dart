@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../app_routes.dart';
 import '../blocs/auth/auth_bloc.dart';
 import '../blocs/auth/auth_event.dart';
+import '../blocs/auth/auth_state.dart';
 import '../theme/app_theme.dart';
 
 enum AdminSection {
@@ -13,6 +14,12 @@ enum AdminSection {
   configuracion,
   historial,
   bloqueos,
+  barberos,
+}
+
+bool _esAdmin(BuildContext context) {
+  final state = context.watch<AuthBloc>().state;
+  return state is AuthAuthenticated && state.sesion.esAdmin;
 }
 
 class AdminScaffold extends StatelessWidget {
@@ -29,6 +36,7 @@ class AdminScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final esAdmin = _esAdmin(context);
     return Scaffold(
       appBar: AppBar(
         leading: Builder(
@@ -40,7 +48,7 @@ class AdminScaffold extends StatelessWidget {
         ),
         title: const Text('Panel Control'),
         actions: [
-          if (selected != AdminSection.configuracion)
+          if (esAdmin && selected != AdminSection.configuracion)
             IconButton(
               tooltip: 'Configuración',
               icon: const Icon(Icons.settings_outlined),
@@ -68,6 +76,7 @@ class _AdminDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final esAdmin = _esAdmin(context);
     return Drawer(
       child: SafeArea(
         child: Column(
@@ -76,10 +85,10 @@ class _AdminDrawer extends StatelessWidget {
             Container(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
               color: AppColors.azulNoche,
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'LA NOTA',
                     style: TextStyle(
                       color: AppColors.blanco,
@@ -88,70 +97,90 @@ class _AdminDrawer extends StatelessWidget {
                       letterSpacing: 1.4,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
-                    'Panel de administración',
-                    style: TextStyle(color: AppColors.grisBorde, fontSize: 12),
+                    esAdmin ? 'Panel de administración' : 'Panel de barbero',
+                    style: const TextStyle(
+                      color: AppColors.grisBorde,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            _DrawerItem(
-              icon: Icons.calendar_today_outlined,
-              label: 'Agenda',
-              selected: selected == AdminSection.agenda,
-              onTap: () => _navegar(context, AdminSection.agenda),
-            ),
-            _DrawerItem(
-              icon: Icons.content_cut_outlined,
-              label: 'Servicios',
-              selected: selected == AdminSection.servicios,
-              onTap: () => _navegar(context, AdminSection.servicios),
-            ),
-            _DrawerItem(
-              icon: Icons.photo_library_outlined,
-              label: 'Galería',
-              selected: selected == AdminSection.galeria,
-              onTap: () => _navegar(context, AdminSection.galeria),
-            ),
-            _DrawerItem(
-              icon: Icons.access_time_outlined,
-              label: 'Configuración',
-              selected: selected == AdminSection.configuracion,
-              onTap: () => _navegar(context, AdminSection.configuracion),
-            ),
-            _DrawerItem(
-              icon: Icons.history,
-              label: 'Historial',
-              selected: selected == AdminSection.historial,
-              onTap: () => _navegar(context, AdminSection.historial),
-            ),
-            _DrawerItem(
-              icon: Icons.block_outlined,
-              label: 'Bloqueos',
-              selected: selected == AdminSection.bloqueos,
-              onTap: () => _navegar(context, AdminSection.bloqueos),
-            ),
-            const Spacer(),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Cerrar sesión'),
-              onTap: () {
-                final navigator = Navigator.of(context);
-                navigator.pop();
-                context.read<AuthBloc>().add(const AuthLogoutSolicitado());
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.storefront_outlined),
-              title: const Text('Volver al sitio'),
-              onTap: () {
-                final navigator = Navigator.of(context);
-                navigator.pop();
-                navigator.popUntil((route) => route.isFirst);
-              },
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  const SizedBox(height: 8),
+                  _DrawerItem(
+                    icon: Icons.calendar_today_outlined,
+                    label: 'Agenda',
+                    selected: selected == AdminSection.agenda,
+                    onTap: () => _navegar(context, AdminSection.agenda),
+                  ),
+                  if (esAdmin) ...[
+                    _DrawerItem(
+                      icon: Icons.people_outline,
+                      label: 'Barberos',
+                      selected: selected == AdminSection.barberos,
+                      onTap: () => _navegar(context, AdminSection.barberos),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.content_cut_outlined,
+                      label: 'Servicios',
+                      selected: selected == AdminSection.servicios,
+                      onTap: () => _navegar(context, AdminSection.servicios),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.photo_library_outlined,
+                      label: 'Galería',
+                      selected: selected == AdminSection.galeria,
+                      onTap: () => _navegar(context, AdminSection.galeria),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.access_time_outlined,
+                      label: 'Configuración',
+                      selected: selected == AdminSection.configuracion,
+                      onTap: () =>
+                          _navegar(context, AdminSection.configuracion),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.history,
+                      label: 'Historial',
+                      selected: selected == AdminSection.historial,
+                      onTap: () => _navegar(context, AdminSection.historial),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.block_outlined,
+                      label: 'Bloqueos',
+                      selected: selected == AdminSection.bloqueos,
+                      onTap: () => _navegar(context, AdminSection.bloqueos),
+                    ),
+                  ],
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.logout),
+                    title: const Text('Cerrar sesión'),
+                    onTap: () {
+                      final navigator = Navigator.of(context);
+                      navigator.pop();
+                      context.read<AuthBloc>().add(
+                        const AuthLogoutSolicitado(),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.storefront_outlined),
+                    title: const Text('Volver al sitio'),
+                    onTap: () {
+                      final navigator = Navigator.of(context);
+                      navigator.pop();
+                      navigator.popUntil((route) => route.isFirst);
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -173,6 +202,7 @@ class _AdminDrawer extends StatelessWidget {
       AdminSection.configuracion => AppRoutes.adminConfiguracion,
       AdminSection.historial => AppRoutes.adminHistorial,
       AdminSection.bloqueos => AppRoutes.adminBloqueos,
+      AdminSection.barberos => AppRoutes.adminBarberos,
     };
     navigator.pop();
     navigator.pushReplacementNamed(route);

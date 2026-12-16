@@ -41,6 +41,14 @@ class TurnoCard extends StatelessWidget {
                   Text(turno.cliente.nombre, style: AppTextStyles.cardTitle),
                   const SizedBox(height: 4),
                   Text(turno.servicio.nombre, style: AppTextStyles.muted),
+                  if (turno.barberoNombre != null &&
+                      turno.barberoNombre!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Barbero: ${turno.barberoNombre}',
+                      style: AppTextStyles.muted,
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   Text(
                     'Tel: ${turno.cliente.telefono}  |  \$${turno.servicio.precio.toStringAsFixed(0)}',

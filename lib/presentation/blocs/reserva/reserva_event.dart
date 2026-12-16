@@ -1,3 +1,4 @@
+import '../../../domain/entities/barbero.dart';
 import '../../../domain/entities/servicio.dart';
 
 sealed class ReservaEvent {
@@ -7,14 +8,25 @@ sealed class ReservaEvent {
 final class ReservaIniciada extends ReservaEvent {
   final DateTime fecha;
   final bool ajustarDiaLaboral;
+  final Barbero? barberoFijo;
 
-  const ReservaIniciada(this.fecha, {this.ajustarDiaLaboral = false});
+  const ReservaIniciada(
+    this.fecha, {
+    this.ajustarDiaLaboral = false,
+    this.barberoFijo,
+  });
 }
 
 final class ReservaServicioSeleccionado extends ReservaEvent {
   final Servicio servicio;
 
   const ReservaServicioSeleccionado(this.servicio);
+}
+
+final class ReservaBarberoSeleccionado extends ReservaEvent {
+  final Barbero? barbero;
+
+  const ReservaBarberoSeleccionado(this.barbero);
 }
 
 final class ReservaFechaSeleccionada extends ReservaEvent {

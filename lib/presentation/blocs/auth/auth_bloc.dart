@@ -34,9 +34,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> _onIniciado(AuthIniciado event, Emitter<AuthState> emit) async {
     emit(const AuthLoading());
     try {
-      final autenticado = _verificarSesion.execute();
+      final sesion = _verificarSesion.execute();
       emit(
-        autenticado ? const AuthAuthenticated() : const AuthUnauthenticated(),
+        sesion == null
+            ? const AuthUnauthenticated()
+            : AuthAuthenticated(sesion: sesion),
       );
     } catch (e) {
       emit(AuthError(e.toString()));
@@ -53,7 +55,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         usuario: event.usuario,
         password: event.password,
       );
-      emit(const AuthAuthenticated());
+      final sesion = _verificarSesion.execute();
+      emit(
+        sesion == null
+            ? const AuthUnauthenticated()
+            : AuthAuthenticated(sesion: sesion),
+      );
     } catch (e) {
       emit(AuthError(e.toString()));
     }

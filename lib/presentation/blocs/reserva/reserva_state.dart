@@ -1,3 +1,4 @@
+import '../../../domain/entities/barbero.dart';
 import '../../../domain/entities/servicio.dart';
 
 const _sinCambio = Object();
@@ -24,6 +25,9 @@ final class ReservaLoaded extends ReservaState {
   final bool enviando;
   final String? errorMessage;
   final Set<int> diasLaborales;
+  final List<Barbero> barberos;
+  final Barbero? barberoSeleccionado;
+  final Barbero? barberoFijo;
 
   const ReservaLoaded({
     required this.servicios,
@@ -35,6 +39,9 @@ final class ReservaLoaded extends ReservaState {
     this.enviando = false,
     this.errorMessage,
     this.diasLaborales = const {1, 2, 3, 4, 5, 6, 7},
+    this.barberos = const [],
+    this.barberoSeleccionado,
+    this.barberoFijo,
   });
 
   ReservaLoaded copyWith({
@@ -47,6 +54,9 @@ final class ReservaLoaded extends ReservaState {
     bool? enviando,
     Object? errorMessage = _sinCambio,
     Set<int>? diasLaborales,
+    List<Barbero>? barberos,
+    Object? barberoSeleccionado = _sinCambio,
+    Object? barberoFijo = _sinCambio,
   }) {
     return ReservaLoaded(
       servicios: servicios ?? this.servicios,
@@ -64,6 +74,13 @@ final class ReservaLoaded extends ReservaState {
           ? this.errorMessage
           : errorMessage as String?,
       diasLaborales: diasLaborales ?? this.diasLaborales,
+      barberos: barberos ?? this.barberos,
+      barberoSeleccionado: identical(barberoSeleccionado, _sinCambio)
+          ? this.barberoSeleccionado
+          : barberoSeleccionado as Barbero?,
+      barberoFijo: identical(barberoFijo, _sinCambio)
+          ? this.barberoFijo
+          : barberoFijo as Barbero?,
     );
   }
 }

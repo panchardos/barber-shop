@@ -4,6 +4,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class ServerDatabase {
+  static const String defaultBarberId = 'BAR-1';
+  static const String defaultBarberName = 'Barbero 1';
+  static const String defaultBarberUser = 'barbero1';
+
   final Database _db;
 
   ServerDatabase._(this._db);
@@ -23,7 +27,7 @@ class ServerDatabase {
     final database = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seed(db);
@@ -46,6 +50,9 @@ class ServerDatabase {
           }
           if (oldVersion < 6) {
             await _createGaleriaImportsTable(db);
+          }
+          if (oldVersion < 7) {
+            await _migrateToV7(db);
           }
         },
       ),
@@ -104,6 +111,8 @@ class ServerDatabase {
         servicio_precio REAL NOT NULL,
         fecha_ymd TEXT NOT NULL,
         hora TEXT NOT NULL,
+        barbero_id TEXT,
+        barbero_nombre TEXT,
         estado TEXT NOT NULL DEFAULT 'reservado',
         created_at TEXT NOT NULL,
         canceled_at TEXT
@@ -112,13 +121,45 @@ class ServerDatabase {
 
     await db.execute('''
       CREATE UNIQUE INDEX idx_appointments_activos
-      ON appointments (fecha_ymd, hora)
+      ON appointments (fecha_ymd, hora, barbero_id)
       WHERE estado = 'reservado'
     ''');
 
     await _createBloqueosTable(db);
+    await _createBarbersTable(db);
     await _createGaleriaTable(db);
     await _createGaleriaImportsTable(db);
+  }
+
+  static Future<void> _migrateToV7(DatabaseExecutor db) async {
+    await _createBarbersTable(db);
+    await db.execute('ALTER TABLE appointments ADD COLUMN barbero_id TEXT');
+    await db.execute(
+      'ALTER TABLE appointments ADD COLUMN barbero_nombre TEXT',
+    );
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('barbers', {
+      'id': defaultBarberId,
+      'nombre': defaultBarberName,
+      'usuario': defaultBarberUser,
+      'password_hash': '',
+      'password_salt': '',
+      'activo': 1,
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    await db.execute(
+      "UPDATE appointments SET barbero_id = ?, barbero_nombre = ? WHERE barbero_id IS NULL",
+      [defaultBarberId, defaultBarberName],
+    );
+    await db.execute('DROP INDEX IF EXISTS idx_appointments_activos');
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_appointments_activos
+      ON appointments (fecha_ymd, hora, barbero_id)
+      WHERE estado = 'reservado'
+    ''');
   }
 
   static Future<void> _createBloqueosTable(DatabaseExecutor db) async {
@@ -131,6 +172,21 @@ class ServerDatabase {
         hora_fin TEXT,
         motivo TEXT,
         created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> _createBarbersTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE barbers (
+        id TEXT PRIMARY KEY,
+        nombre TEXT NOT NULL,
+        usuario TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        activo INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       )
     ''');
   }
@@ -185,6 +241,17 @@ class ServerDatabase {
       'pausa_inicio': null,
       'pausa_fin': null,
       'dias_laborales': '1,2,3,4,5,6,7',
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    await db.insert('barbers', {
+      'id': defaultBarberId,
+      'nombre': defaultBarberName,
+      'usuario': defaultBarberUser,
+      'password_hash': '',
+      'password_salt': '',
+      'activo': 1,
+      'created_at': now,
       'updated_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
@@ -274,21 +341,118 @@ class ServerDatabase {
     }
   }
 
-  Future<List<Map<String, dynamic>>> appointmentsByDate(String fechaYMD) {
+  Future<List<Map<String, dynamic>>> listBarbers({bool soloActivos = false}) {
     return _db.query(
-      'appointments',
-      where: "fecha_ymd = ? AND estado = 'reservado'",
-      whereArgs: [fechaYMD],
-      orderBy: 'hora ASC',
+      'barbers',
+      where: soloActivos ? 'activo = 1' : null,
+      orderBy: soloActivos
+          ? 'nombre COLLATE NOCASE ASC'
+          : 'activo DESC, nombre COLLATE NOCASE ASC',
     );
   }
 
-  Future<List<Map<String, dynamic>>> occupiedByDate(String fechaYMD) {
+  Future<Map<String, dynamic>?> findBarber(String id) async {
+    final rows = await _db.query(
+      'barbers',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<Map<String, dynamic>?> findBarberByUsuario(String usuario) async {
+    final rows = await _db.query(
+      'barbers',
+      where: 'LOWER(usuario) = LOWER(?)',
+      whereArgs: [usuario],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> insertBarber({
+    required String id,
+    required String nombre,
+    required String usuario,
+    required String passwordHash,
+    required String passwordSalt,
+    bool activo = true,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.insert('barbers', {
+      'id': id,
+      'nombre': nombre,
+      'usuario': usuario,
+      'password_hash': passwordHash,
+      'password_salt': passwordSalt,
+      'activo': activo ? 1 : 0,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<bool> updateBarber({
+    required String id,
+    required String nombre,
+    required String usuario,
+    required bool activo,
+    String? passwordHash,
+    String? passwordSalt,
+  }) async {
+    final data = <String, dynamic>{
+      'nombre': nombre,
+      'usuario': usuario,
+      'activo': activo ? 1 : 0,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (passwordHash != null && passwordSalt != null) {
+      data['password_hash'] = passwordHash;
+      data['password_salt'] = passwordSalt;
+    }
+
+    final count = await _db.update(
+      'barbers',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
+  }
+
+  Future<List<Map<String, dynamic>>> appointmentsByDate(
+    String fechaYMD, {
+    String? barberoId,
+  }) {
+    final where = StringBuffer("fecha_ymd = ? AND estado = 'reservado'");
+    final args = <Object?>[fechaYMD];
+    if (barberoId != null) {
+      where.write(' AND barbero_id = ?');
+      args.add(barberoId);
+    }
     return _db.query(
       'appointments',
-      columns: ['hora', 'servicio_duracion'],
-      where: "fecha_ymd = ? AND estado = 'reservado'",
-      whereArgs: [fechaYMD],
+      where: where.toString(),
+      whereArgs: args,
+      orderBy: 'hora ASC, barbero_nombre ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> occupiedByDate(
+    String fechaYMD, {
+    String? barberoId,
+  }) {
+    final where = StringBuffer("fecha_ymd = ? AND estado = 'reservado'");
+    final args = <Object?>[fechaYMD];
+    if (barberoId != null) {
+      where.write(' AND barbero_id = ?');
+      args.add(barberoId);
+    }
+    return _db.query(
+      'appointments',
+      columns: ['hora', 'servicio_duracion', 'barbero_id'],
+      where: where.toString(),
+      whereArgs: args,
     );
   }
 
@@ -321,6 +485,8 @@ class ServerDatabase {
     required double servicioPrecio,
     required String fechaYMD,
     required String hora,
+    required String barberoId,
+    required String barberoNombre,
   }) async {
     await _db.insert('appointments', {
       'id': id,
@@ -332,6 +498,8 @@ class ServerDatabase {
       'servicio_precio': servicioPrecio,
       'fecha_ymd': fechaYMD,
       'hora': hora,
+      'barbero_id': barberoId,
+      'barbero_nombre': barberoNombre,
       'estado': 'reservado',
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'canceled_at': null,

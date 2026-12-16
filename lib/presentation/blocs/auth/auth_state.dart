@@ -1,3 +1,5 @@
+import '../../../domain/entities/sesion_usuario.dart';
+
 sealed class AuthState {
   const AuthState();
 }
@@ -11,7 +13,9 @@ final class AuthLoading extends AuthState {
 }
 
 final class AuthAuthenticated extends AuthState {
-  const AuthAuthenticated();
+  final SesionUsuario sesion;
+
+  const AuthAuthenticated({required this.sesion});
 }
 
 final class AuthUnauthenticated extends AuthState {

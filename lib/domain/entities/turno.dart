@@ -9,6 +9,8 @@ class Turno {
   final String fechaYMD; // Ejemplo: "2026-06-29"
   final String hora; // Ejemplo: "14:30"
   final EstadoTurno estado;
+  final String? barberoId;
+  final String? barberoNombre;
 
   Turno({
     required this.id,
@@ -17,6 +19,8 @@ class Turno {
     required this.fechaYMD,
     required this.hora,
     this.estado = EstadoTurno.reservado,
+    this.barberoId,
+    this.barberoNombre,
   });
 
   bool get estaCancelado => estado == EstadoTurno.cancelado;
@@ -28,6 +32,8 @@ class Turno {
     String? fechaYMD,
     String? hora,
     EstadoTurno? estado,
+    String? barberoId,
+    String? barberoNombre,
   }) {
     return Turno(
       id: id ?? this.id,
@@ -36,6 +42,8 @@ class Turno {
       fechaYMD: fechaYMD ?? this.fechaYMD,
       hora: hora ?? this.hora,
       estado: estado ?? this.estado,
+      barberoId: barberoId ?? this.barberoId,
+      barberoNombre: barberoNombre ?? this.barberoNombre,
     );
   }
 }

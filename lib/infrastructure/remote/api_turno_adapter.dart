@@ -25,6 +25,7 @@ class ApiTurnoAdapter implements TurnoRepository {
           'servicioId': turno.servicio.id,
           'fechaYMD': turno.fechaYMD,
           'hora': turno.hora,
+          if (turno.barberoId != null) 'barberoId': turno.barberoId,
         },
       );
     } on ApiClientException catch (error) {
@@ -36,16 +37,28 @@ class ApiTurnoAdapter implements TurnoRepository {
   }
 
   @override
-  Future<List<Turno>> findByDate(String fechaYMD) async {
-    try {
-      if (_session.isAuthenticated) {
-        final response = await _client.get(
-          '/api/appointments',
-          query: {'fecha': fechaYMD},
-        );
-        return _listaTurnos(response);
-      }
+  Future<List<Turno>> findByDate(String fechaYMD, {String? barberoId}) async {
+    if (!_session.isAuthenticated) {
+      return findOcupadosByDate(fechaYMD);
+    }
 
+    try {
+      final response = await _client.get(
+        '/api/appointments',
+        query: {
+          'fecha': fechaYMD,
+          if (barberoId != null && barberoId.isNotEmpty) 'barberoId': barberoId,
+        },
+      );
+      return _listaTurnos(response);
+    } on ApiClientException catch (error) {
+      throw PersistenceFailureException(error.message);
+    }
+  }
+
+  @override
+  Future<List<Turno>> findOcupadosByDate(String fechaYMD) async {
+    try {
       final response = await _client.get(
         '/api/ocupados',
         query: {'fecha': fechaYMD},
@@ -57,8 +70,9 @@ class ApiTurnoAdapter implements TurnoRepository {
       }
       return response.map((item) {
         final json = item as Map<String, dynamic>;
+        final barberoId = json['barberoId'] as String?;
         return Turno(
-          id: 'ocupado-${json['hora']}',
+          id: 'ocupado-${json['hora']}-${barberoId ?? ''}',
           cliente: Cliente(nombre: 'Reservado', telefono: ''),
           servicio: Servicio(
             id: '',
@@ -68,6 +82,7 @@ class ApiTurnoAdapter implements TurnoRepository {
           ),
           fechaYMD: fechaYMD,
           hora: json['hora'] as String,
+          barberoId: barberoId,
         );
       }).toList();
     } on ApiClientException catch (error) {
@@ -127,6 +142,8 @@ class ApiTurnoAdapter implements TurnoRepository {
       fechaYMD: json['fechaYMD'] as String,
       hora: json['hora'] as String,
       estado: EstadoTurno.fromValue(json['estado'] as String?),
+      barberoId: json['barberoId'] as String?,
+      barberoNombre: json['barberoNombre'] as String?,
     );
   }
 }

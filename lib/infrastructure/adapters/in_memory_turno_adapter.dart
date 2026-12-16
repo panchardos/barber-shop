@@ -17,15 +17,24 @@ class InMemoryTurnoAdapter implements TurnoRepository {
   }
 
   @override
-  Future<List<Turno>> findByDate(String fechaYMD) async {
+  Future<List<Turno>> findByDate(String fechaYMD, {String? barberoId}) async {
     final result = _turnos
         .where(
           (t) =>
-              t.fechaYMD == fechaYMD && t.estado == EstadoTurno.reservado,
+              t.fechaYMD == fechaYMD &&
+              t.estado == EstadoTurno.reservado &&
+              (barberoId == null ||
+                  t.barberoId == null ||
+                  t.barberoId == barberoId),
         )
         .toList();
     result.sort((a, b) => a.hora.compareTo(b.hora));
     return result;
+  }
+
+  @override
+  Future<List<Turno>> findOcupadosByDate(String fechaYMD) {
+    return findByDate(fechaYMD);
   }
 
   @override

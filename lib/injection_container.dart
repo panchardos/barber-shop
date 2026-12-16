@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 // Puertos (Dominio)
 import 'domain/ports/auth_repository.dart';
+import 'domain/ports/barbero_repository.dart';
 import 'domain/ports/bloqueo_repository.dart';
 import 'domain/ports/configuracion_repository.dart';
 import 'domain/ports/galeria_repository.dart';
@@ -14,6 +15,7 @@ import 'domain/services/disponibilidad_horaria_service.dart';
 
 // Adaptadores (Infraestructura)
 import 'infrastructure/adapters/allow_all_auth_adapter.dart';
+import 'infrastructure/adapters/in_memory_barbero_adapter.dart';
 import 'infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'infrastructure/adapters/in_memory_configuracion_adapter.dart';
 import 'infrastructure/adapters/in_memory_galeria_adapter.dart';
@@ -25,6 +27,7 @@ import 'infrastructure/adapters/sqflite_servicio_adapter.dart';
 import 'infrastructure/adapters/sqflite_turno_adapter.dart';
 import 'infrastructure/database/barberia_database.dart';
 import 'infrastructure/remote/api_auth_adapter.dart';
+import 'infrastructure/remote/api_barbero_adapter.dart';
 import 'infrastructure/remote/api_bloqueo_adapter.dart';
 import 'infrastructure/remote/api_client.dart';
 import 'infrastructure/remote/api_configuracion_adapter.dart';
@@ -35,23 +38,27 @@ import 'infrastructure/remote/auth_session.dart';
 import 'infrastructure/remote/auth_session_storage_factory.dart';
 
 // Casos de Uso (Aplicación)
+import 'application/use_cases/actualizar_barbero.dart';
 import 'application/use_cases/actualizar_precio_servicio.dart';
 import 'application/use_cases/agendar_turno.dart';
 import 'application/use_cases/cancelar_turno.dart';
 import 'application/use_cases/cerrar_sesion_admin.dart';
 import 'application/use_cases/configurar_agenda.dart';
+import 'application/use_cases/crear_barbero.dart';
 import 'application/use_cases/crear_bloqueo.dart';
 import 'application/use_cases/crear_servicio.dart';
 import 'application/use_cases/eliminar_bloqueo.dart';
 import 'application/use_cases/eliminar_foto_galeria.dart';
 import 'application/use_cases/iniciar_sesion_admin.dart';
 import 'application/use_cases/observar_sesion_admin.dart';
+import 'application/use_cases/obtener_barberos_activos.dart';
 import 'application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'application/use_cases/obtener_catalogo_servicios.dart';
 import 'application/use_cases/obtener_configuracion_agenda.dart';
 import 'application/use_cases/obtener_galeria.dart';
 import 'application/use_cases/obtener_historial_cliente.dart';
 import 'application/use_cases/obtener_horarios_disponibles.dart';
+import 'application/use_cases/obtener_todos_barberos.dart';
 import 'application/use_cases/obtener_turnos_por_dia.dart';
 import 'application/use_cases/reordenar_galeria.dart';
 import 'application/use_cases/subir_foto_galeria.dart';
@@ -60,6 +67,7 @@ import 'application/use_cases/verificar_sesion_admin.dart';
 // BLoCs (Presentación)
 import 'presentation/blocs/agenda_admin/agenda_admin_bloc.dart';
 import 'presentation/blocs/auth/auth_bloc.dart';
+import 'presentation/blocs/barberos_admin/barberos_admin_bloc.dart';
 import 'presentation/blocs/bloqueos_admin/bloqueos_admin_bloc.dart';
 import 'presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
 import 'presentation/blocs/galeria/galeria_bloc.dart';
@@ -117,6 +125,7 @@ Future<void> _registerLocalAdapters() async {
 
   getIt.registerSingleton<AuthRepository>(AllowAllAuthAdapter());
   getIt.registerSingleton<GaleriaRepository>(InMemoryGaleriaAdapter());
+  getIt.registerSingleton<BarberoRepository>(InMemoryBarberoAdapter());
 }
 
 void _registerMemoryAdapters() {
@@ -128,6 +137,7 @@ void _registerMemoryAdapters() {
   );
   getIt.registerSingleton<AuthRepository>(AllowAllAuthAdapter());
   getIt.registerSingleton<GaleriaRepository>(InMemoryGaleriaAdapter());
+  getIt.registerSingleton<BarberoRepository>(InMemoryBarberoAdapter());
 }
 
 Future<void> _registerRemoteAdapters() async {
@@ -161,6 +171,9 @@ Future<void> _registerRemoteAdapters() async {
   getIt.registerLazySingleton<GaleriaRepository>(
     () => ApiGaleriaAdapter(apiClient),
   );
+  getIt.registerLazySingleton<BarberoRepository>(
+    () => ApiBarberoAdapter(apiClient),
+  );
 }
 
 Uri _apiBaseUrl() {
@@ -187,6 +200,7 @@ void _registerUseCases() {
       getIt<ConfiguracionRepository>(),
       getIt<DisponibilidadHorariaService>(),
       getIt<BloqueoRepository>(),
+      getIt<BarberoRepository>(),
     ),
   );
 
@@ -212,6 +226,7 @@ void _registerUseCases() {
       getIt<ConfiguracionRepository>(),
       getIt<DisponibilidadHorariaService>(),
       getIt<BloqueoRepository>(),
+      getIt<BarberoRepository>(),
     ),
   );
 
@@ -252,6 +267,18 @@ void _registerUseCases() {
   getIt.registerLazySingleton<ReordenarGaleriaUseCase>(
     () => ReordenarGaleriaUseCase(getIt<GaleriaRepository>()),
   );
+  getIt.registerLazySingleton<ObtenerBarberosActivosUseCase>(
+    () => ObtenerBarberosActivosUseCase(getIt<BarberoRepository>()),
+  );
+  getIt.registerLazySingleton<ObtenerTodosBarberosUseCase>(
+    () => ObtenerTodosBarberosUseCase(getIt<BarberoRepository>()),
+  );
+  getIt.registerLazySingleton<CrearBarberoUseCase>(
+    () => CrearBarberoUseCase(getIt<BarberoRepository>()),
+  );
+  getIt.registerLazySingleton<ActualizarBarberoUseCase>(
+    () => ActualizarBarberoUseCase(getIt<BarberoRepository>()),
+  );
 }
 
 void _registerAuthUseCases() {
@@ -276,6 +303,7 @@ void _registerBlocs() {
       getIt<ObtenerHorariosDisponiblesUseCase>(),
       getIt<AgendarTurnoUseCase>(),
       getIt<ObtenerConfiguracionAgendaUseCase>(),
+      getIt<ObtenerBarberosActivosUseCase>(),
     ),
   );
 
@@ -283,6 +311,7 @@ void _registerBlocs() {
     () => AgendaAdminBloc(
       getIt<ObtenerTurnosPorDiaUseCase>(),
       getIt<CancelarTurnoUseCase>(),
+      getIt<ObtenerTodosBarberosUseCase>(),
     ),
   );
 
@@ -316,6 +345,14 @@ void _registerBlocs() {
       getIt<SubirFotoGaleriaUseCase>(),
       getIt<EliminarFotoGaleriaUseCase>(),
       getIt<ReordenarGaleriaUseCase>(),
+    ),
+  );
+
+  getIt.registerFactory<BarberosAdminBloc>(
+    () => BarberosAdminBloc(
+      getIt<ObtenerTodosBarberosUseCase>(),
+      getIt<CrearBarberoUseCase>(),
+      getIt<ActualizarBarberoUseCase>(),
     ),
   );
 

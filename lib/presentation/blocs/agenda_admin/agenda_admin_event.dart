@@ -6,14 +6,26 @@ sealed class AgendaAdminEvent {
 
 final class AgendaAdminCargada extends AgendaAdminEvent {
   final DateTime? fecha;
+  final String? barberoId;
+  final bool cargarBarberos;
 
-  const AgendaAdminCargada({this.fecha});
+  const AgendaAdminCargada({
+    this.fecha,
+    this.barberoId,
+    this.cargarBarberos = true,
+  });
 }
 
 final class AgendaAdminFechaSeleccionada extends AgendaAdminEvent {
   final DateTime fecha;
 
   const AgendaAdminFechaSeleccionada(this.fecha);
+}
+
+final class AgendaAdminFiltroBarberoSeleccionado extends AgendaAdminEvent {
+  final String? barberoId;
+
+  const AgendaAdminFiltroBarberoSeleccionado(this.barberoId);
 }
 
 final class AgendaAdminTurnoCancelado extends AgendaAdminEvent {

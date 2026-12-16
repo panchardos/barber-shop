@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/entities/barbero.dart';
 import '../../domain/entities/turno.dart';
 import '../../injection_container.dart';
 import '../blocs/agenda_admin/agenda_admin_bloc.dart';
 import '../blocs/agenda_admin/agenda_admin_event.dart';
 import '../blocs/agenda_admin/agenda_admin_state.dart';
+import '../blocs/auth/auth_bloc.dart';
+import '../blocs/auth/auth_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatters.dart';
 import '../widgets/admin_scaffold.dart';
@@ -20,10 +23,18 @@ class AgendaAdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthBloc>().state;
+    final esAdmin =
+        authState is AuthAuthenticated && authState.sesion.esAdmin;
+
     return BlocProvider(
-      create: (_) =>
-          getIt<AgendaAdminBloc>()
-            ..add(AgendaAdminCargada(fecha: DateTime.now())),
+      create: (_) => getIt<AgendaAdminBloc>()
+        ..add(
+          AgendaAdminCargada(
+            fecha: DateTime.now(),
+            cargarBarberos: esAdmin,
+          ),
+        ),
       child: const _AgendaAdminView(),
     );
   }
@@ -48,12 +59,23 @@ class _AgendaAdminView extends StatelessWidget {
   }
 
   Future<void> _abrirNuevoTurno(BuildContext context, DateTime fecha) async {
+    final authState = context.read<AuthBloc>().state;
+    final sesion = authState is AuthAuthenticated ? authState.sesion : null;
+    final barberoFijo = sesion != null && sesion.esBarbero
+        ? Barbero(
+            id: sesion.barberoId ?? '',
+            nombre: sesion.nombre,
+            usuario: '',
+            activo: true,
+          )
+        : null;
+
     final creado = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppColors.blanco,
-      builder: (_) => NuevoTurnoSheet(fecha: fecha),
+      builder: (_) => NuevoTurnoSheet(fecha: fecha, barberoFijo: barberoFijo),
     );
 
     if (creado == true && context.mounted) {
@@ -70,6 +92,10 @@ class _AgendaAdminView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthBloc>().state;
+    final esAdmin =
+        authState is AuthAuthenticated && authState.sesion.esAdmin;
+
     return BlocListener<AgendaAdminBloc, AgendaAdminState>(
       listenWhen: (previous, current) =>
           current is AgendaAdminLoaded &&
@@ -96,10 +122,13 @@ class _AgendaAdminView extends StatelessWidget {
               AgendaAdminError(:final message) => _AgendaError(
                 message: message,
                 onRetry: () => context.read<AgendaAdminBloc>().add(
-                  AgendaAdminCargada(fecha: DateTime.now()),
+                  AgendaAdminCargada(
+                    fecha: DateTime.now(),
+                    cargarBarberos: esAdmin,
+                  ),
                 ),
               ),
-              AgendaAdminLoaded() => _contenido(context, state),
+              AgendaAdminLoaded() => _contenido(context, state, esAdmin),
             },
             floatingActionButton: loaded == null
                 ? null
@@ -114,7 +143,11 @@ class _AgendaAdminView extends StatelessWidget {
     );
   }
 
-  Widget _contenido(BuildContext context, AgendaAdminLoaded state) {
+  Widget _contenido(
+    BuildContext context,
+    AgendaAdminLoaded state,
+    bool esAdmin,
+  ) {
     final fechas = _fechasVisibles(state.fecha);
 
     return Padding(
@@ -130,6 +163,36 @@ class _AgendaAdminView extends StatelessWidget {
               onPressed: () => _abrirCalendario(context, state.fecha),
             ),
           ),
+          if (esAdmin && state.barberos.isNotEmpty) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('Todos'),
+                    selected: state.barberoFiltro == null,
+                    onSelected: (_) => context
+                        .read<AgendaAdminBloc>()
+                        .add(const AgendaAdminFiltroBarberoSeleccionado(null)),
+                  ),
+                  const SizedBox(width: 8),
+                  ...state.barberos.map(
+                    (barbero) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(barbero.nombre),
+                        selected: state.barberoFiltro == barbero.id,
+                        onSelected: (_) => context.read<AgendaAdminBloc>().add(
+                          AgendaAdminFiltroBarberoSeleccionado(barbero.id),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (state.cargando)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),

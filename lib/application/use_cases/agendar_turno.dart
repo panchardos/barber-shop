@@ -1,7 +1,9 @@
+import '../../domain/entities/barbero.dart';
 import '../../domain/entities/cliente.dart';
 import '../../domain/entities/servicio.dart';
 import '../../domain/entities/turno.dart';
 import '../../domain/exceptions/domain_exceptions.dart';
+import '../../domain/ports/barbero_repository.dart';
 import '../../domain/ports/bloqueo_repository.dart';
 import '../../domain/ports/configuracion_repository.dart';
 import '../../domain/ports/turno_repository.dart';
@@ -12,6 +14,7 @@ class AgendarTurnoUseCase {
   final ConfiguracionRepository _configuracionRepository;
   final DisponibilidadHorariaService _disponibilidadService;
   final BloqueoRepository? _bloqueoRepository;
+  final BarberoRepository? _barberoRepository;
 
   static int _secuencia = 0;
 
@@ -20,6 +23,7 @@ class AgendarTurnoUseCase {
     this._configuracionRepository,
     this._disponibilidadService, [
     this._bloqueoRepository,
+    this._barberoRepository,
   ]);
 
   /// Ejecuta la acción de agendar un turno.
@@ -30,6 +34,7 @@ class AgendarTurnoUseCase {
     required Servicio servicioSeleccionado,
     required String fechaYMD,
     required String hora,
+    String? barberoId,
   }) async {
     if (nombreCliente.trim().isEmpty || telefonoCliente.trim().isEmpty) {
       throw Exception("Los datos personales del cliente son obligatorios.");
@@ -39,21 +44,54 @@ class AgendarTurnoUseCase {
     }
 
     final configuracion = await _configuracionRepository.getHorarioAtencion();
-    final turnosDelDia = await _turnoRepository.findByDate(fechaYMD);
+    final ocupados = await _turnoRepository.findOcupadosByDate(fechaYMD);
     final bloqueos =
         await _bloqueoRepository?.findByDate(fechaYMD) ?? const [];
 
-    final disponible = _disponibilidadService.estaDisponible(
-      fechaYMD: fechaYMD,
-      hora: hora,
-      configuracion: configuracion,
-      servicio: servicioSeleccionado,
-      turnosDelDia: turnosDelDia,
-      bloqueos: bloqueos,
-    );
+    Barbero? barberoElegido;
+    final barberoRepository = _barberoRepository;
+    if (barberoRepository == null) {
+      final disponible = _disponibilidadService.estaDisponible(
+        fechaYMD: fechaYMD,
+        hora: hora,
+        configuracion: configuracion,
+        servicio: servicioSeleccionado,
+        turnosDelDia: ocupados,
+        bloqueos: bloqueos,
+      );
+      if (!disponible) {
+        throw HorarioNoDisponibleException(fechaYMD, hora);
+      }
+    } else {
+      final activos = await barberoRepository.findActivos();
+      final candidatos = barberoId == null
+          ? activos
+          : activos.where((barbero) => barbero.id == barberoId).toList();
 
-    if (!disponible) {
-      throw HorarioNoDisponibleException(fechaYMD, hora);
+      for (final barbero in candidatos) {
+        final turnosDelBarbero = ocupados
+            .where(
+              (turno) =>
+                  turno.barberoId == null || turno.barberoId == barbero.id,
+            )
+            .toList();
+        final disponible = _disponibilidadService.estaDisponible(
+          fechaYMD: fechaYMD,
+          hora: hora,
+          configuracion: configuracion,
+          servicio: servicioSeleccionado,
+          turnosDelDia: turnosDelBarbero,
+          bloqueos: bloqueos,
+        );
+        if (disponible) {
+          barberoElegido = barbero;
+          break;
+        }
+      }
+
+      if (barberoElegido == null) {
+        throw HorarioNoDisponibleException(fechaYMD, hora);
+      }
     }
 
     _secuencia++;
@@ -65,6 +103,8 @@ class AgendarTurnoUseCase {
       servicio: servicioSeleccionado,
       fechaYMD: fechaYMD,
       hora: hora,
+      barberoId: barberoElegido?.id,
+      barberoNombre: barberoElegido?.nombre,
     );
 
     await _turnoRepository.save(nuevoTurno);

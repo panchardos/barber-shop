@@ -10,6 +10,7 @@ import '../blocs/reserva/reserva_event.dart';
 import '../blocs/reserva/reserva_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatters.dart';
+import '../widgets/barbero_selector.dart';
 import '../widgets/galeria_publica_seccion.dart';
 import '../widgets/section_title.dart';
 import '../widgets/service_select_card.dart';
@@ -212,6 +213,17 @@ class _ReservaClienteViewState extends State<_ReservaClienteView> {
                     ),
                   ),
                 ),
+              if (state.barberoFijo == null && state.barberos.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const SectionTitle('Elegí tu barbero'),
+                BarberoSelector(
+                  barberos: state.barberos,
+                  seleccionado: state.barberoSeleccionado,
+                  onChanged: (barbero) => context.read<ReservaBloc>().add(
+                    ReservaBarberoSeleccionado(barbero),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               const SectionTitle('2. Fecha y horario'),
               Container(

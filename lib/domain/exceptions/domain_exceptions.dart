@@ -69,3 +69,8 @@ class FotoGaleriaNotFoundException extends DomainException {
   FotoGaleriaNotFoundException(String id)
     : super("No se encontró la foto con el identificador: $id");
 }
+
+class BarberoInvalidoException extends DomainException {
+  BarberoInvalidoException(String message)
+    : super("Barbero inválido: $message");
+}

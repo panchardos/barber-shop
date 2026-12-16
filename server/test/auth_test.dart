@@ -54,5 +54,16 @@ void main() {
 
       expect(conReloj.validate(token), isFalse);
     });
+
+    test('crea tokens con rol de barbero y asocia el barbero', () {
+      final token = auth.createToken(role: 'barbero', barberId: 'BAR-2');
+      final info = auth.validateToken(token);
+
+      expect(info, isNotNull);
+      expect(info!.esBarbero, isTrue);
+      expect(info.esAdmin, isFalse);
+      expect(info.barberId, 'BAR-2');
+      expect(auth.validate(token), isTrue);
+    });
   });
 }

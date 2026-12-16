@@ -1,3 +1,4 @@
+import 'package:barber_shop/domain/entities/sesion_usuario.dart';
 import 'package:barber_shop/infrastructure/remote/auth_session.dart';
 import 'package:barber_shop/infrastructure/remote/auth_session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,31 @@ void main() {
       expect(restaurada.isAuthenticated, isTrue);
       expect(restaurada.token, 'token-1');
       expect(restaurada.expiresAt, expiry);
+      restaurada.dispose();
+    });
+
+    test('persiste rol, barberoId y nombre de la sesión', () {
+      final expiry = ahora.add(const Duration(hours: 6));
+      final session = AuthSession(storage: storage, now: () => ahora);
+
+      expect(
+        session.setSession(
+          token: 'token-barbero',
+          expiresAt: expiry,
+          rol: RolUsuario.barbero,
+          barberoId: 'BAR-2',
+          nombre: 'Barbero Dos',
+        ),
+        isTrue,
+      );
+      expect(session.sesion?.rol, RolUsuario.barbero);
+      expect(session.sesion?.barberoId, 'BAR-2');
+      session.dispose();
+
+      final restaurada = AuthSession(storage: storage, now: () => ahora);
+      expect(restaurada.sesion?.rol, RolUsuario.barbero);
+      expect(restaurada.sesion?.barberoId, 'BAR-2');
+      expect(restaurada.sesion?.nombre, 'Barbero Dos');
       restaurada.dispose();
     });
 

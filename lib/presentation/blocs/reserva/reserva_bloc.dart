@@ -1,9 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../application/use_cases/agendar_turno.dart';
+import '../../../application/use_cases/obtener_barberos_activos.dart';
 import '../../../application/use_cases/obtener_catalogo_servicios.dart';
 import '../../../application/use_cases/obtener_configuracion_agenda.dart';
 import '../../../application/use_cases/obtener_horarios_disponibles.dart';
+import '../../../domain/entities/barbero.dart';
 import '../../utils/date_formatters.dart';
 import '../../utils/demo_config.dart';
 import 'reserva_event.dart';
@@ -14,15 +16,18 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
   final ObtenerHorariosDisponiblesUseCase _obtenerHorarios;
   final AgendarTurnoUseCase _agendarTurno;
   final ObtenerConfiguracionAgendaUseCase? _obtenerConfiguracion;
+  final ObtenerBarberosActivosUseCase? _obtenerBarberos;
 
   ReservaBloc(
     this._obtenerCatalogo,
     this._obtenerHorarios,
     this._agendarTurno, [
     this._obtenerConfiguracion,
+    this._obtenerBarberos,
   ]) : super(const ReservaInitial()) {
     on<ReservaIniciada>(_onIniciada);
     on<ReservaServicioSeleccionado>(_onServicioSeleccionado);
+    on<ReservaBarberoSeleccionado>(_onBarberoSeleccionado);
     on<ReservaFechaSeleccionada>(_onFechaSeleccionada);
     on<ReservaHorarioSeleccionado>(_onHorarioSeleccionado);
     on<ReservaConfirmada>(_onConfirmada);
@@ -45,6 +50,14 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
         return;
       }
 
+      final barberos = _obtenerBarberos == null
+          ? const <Barbero>[]
+          : await _obtenerBarberos.execute();
+      if (_obtenerBarberos != null && barberos.isEmpty) {
+        emit(const ReservaError('No hay barberos disponibles.'));
+        return;
+      }
+
       final configuracion = await _obtenerConfiguracion?.execute();
       final diasLaborales =
           configuracion?.diasLaborales ??
@@ -55,9 +68,11 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
       }
 
       final servicio = servicios.first;
+      final barberoSeleccionado = event.barberoFijo;
       final horarios = await _obtenerHorarios.execute(
         fechaYMD: fechaYMD(fecha),
         servicio: servicio,
+        barberoId: barberoSeleccionado?.id,
       );
 
       emit(
@@ -68,6 +83,9 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
           horarios: horarios,
           horaSeleccionada: null,
           diasLaborales: diasLaborales,
+          barberos: barberos,
+          barberoSeleccionado: barberoSeleccionado,
+          barberoFijo: event.barberoFijo,
         ),
       );
     } catch (e) {
@@ -96,6 +114,37 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
       final horarios = await _obtenerHorarios.execute(
         fechaYMD: fechaYMD(base.fecha),
         servicio: event.servicio,
+        barberoId: base.barberoSeleccionado?.id,
+      );
+      emit(base.copyWith(horarios: horarios, cargandoHorarios: false));
+    } catch (e) {
+      emit(base.copyWith(cargandoHorarios: false, errorMessage: e.toString()));
+    }
+  }
+
+  Future<void> _onBarberoSeleccionado(
+    ReservaBarberoSeleccionado event,
+    Emitter<ReservaState> emit,
+  ) async {
+    final actual = state;
+    if (actual is! ReservaLoaded || actual.barberoFijo != null) return;
+    if (actual.servicioSeleccionado == null) return;
+
+    final base = actual.copyWith(
+      barberoSeleccionado: event.barbero,
+      horarios: const [],
+      horaSeleccionada: null,
+      cargandoHorarios: true,
+      errorMessage: null,
+    );
+    emit(base);
+    await DemoConfig.pausa();
+
+    try {
+      final horarios = await _obtenerHorarios.execute(
+        fechaYMD: fechaYMD(base.fecha),
+        servicio: actual.servicioSeleccionado!,
+        barberoId: event.barbero?.id,
       );
       emit(base.copyWith(horarios: horarios, cargandoHorarios: false));
     } catch (e) {
@@ -127,6 +176,7 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
       final horarios = await _obtenerHorarios.execute(
         fechaYMD: fechaYMD(fecha),
         servicio: actual.servicioSeleccionado!,
+        barberoId: actual.barberoSeleccionado?.id,
       );
       emit(base.copyWith(horarios: horarios, cargandoHorarios: false));
     } catch (e) {
@@ -170,6 +220,7 @@ class ReservaBloc extends Bloc<ReservaEvent, ReservaState> {
         servicioSeleccionado: servicio,
         fechaYMD: fechaYMD(actual.fecha),
         hora: hora,
+        barberoId: actual.barberoSeleccionado?.id,
       );
 
       emit(

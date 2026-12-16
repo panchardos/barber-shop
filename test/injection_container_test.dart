@@ -1,5 +1,9 @@
+import 'package:barber_shop/application/use_cases/actualizar_barbero.dart';
 import 'package:barber_shop/application/use_cases/actualizar_precio_servicio.dart';
 import 'package:barber_shop/application/use_cases/agendar_turno.dart';
+import 'package:barber_shop/application/use_cases/crear_barbero.dart';
+import 'package:barber_shop/application/use_cases/obtener_barberos_activos.dart';
+import 'package:barber_shop/application/use_cases/obtener_todos_barberos.dart';
 import 'package:barber_shop/application/use_cases/cancelar_turno.dart';
 import 'package:barber_shop/application/use_cases/configurar_agenda.dart';
 import 'package:barber_shop/application/use_cases/crear_servicio.dart';
@@ -20,12 +24,14 @@ import 'package:barber_shop/application/use_cases/reordenar_galeria.dart';
 import 'package:barber_shop/application/use_cases/subir_foto_galeria.dart';
 import 'package:barber_shop/application/use_cases/verificar_sesion_admin.dart';
 import 'package:barber_shop/domain/ports/auth_repository.dart';
+import 'package:barber_shop/domain/ports/barbero_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
 import 'package:barber_shop/domain/ports/galeria_repository.dart';
 import 'package:barber_shop/domain/ports/servicio_repository.dart';
 import 'package:barber_shop/domain/ports/turno_repository.dart';
 import 'package:barber_shop/infrastructure/adapters/allow_all_auth_adapter.dart';
+import 'package:barber_shop/infrastructure/adapters/in_memory_barbero_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_configuracion_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_galeria_adapter.dart';
@@ -35,6 +41,7 @@ import 'package:barber_shop/domain/services/disponibilidad_horaria_service.dart'
 import 'package:barber_shop/injection_container.dart';
 import 'package:barber_shop/presentation/blocs/agenda_admin/agenda_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/auth/auth_bloc.dart';
+import 'package:barber_shop/presentation/blocs/barberos_admin/barberos_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/bloqueos_admin/bloqueos_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
 import 'package:barber_shop/presentation/blocs/galeria/galeria_bloc.dart';
@@ -60,6 +67,7 @@ void main() {
       isA<InMemoryConfiguracionAdapter>(),
     );
     expect(getIt<AuthRepository>(), isA<AllowAllAuthAdapter>());
+    expect(getIt<BarberoRepository>(), isA<InMemoryBarberoAdapter>());
     expect(getIt<BloqueoRepository>(), isA<InMemoryBloqueoAdapter>());
     expect(getIt<GaleriaRepository>(), isA<InMemoryGaleriaAdapter>());
     expect(getIt<CrearBloqueoUseCase>(), isA<CrearBloqueoUseCase>());
@@ -124,6 +132,19 @@ void main() {
       getIt<ReordenarGaleriaUseCase>(),
       isA<ReordenarGaleriaUseCase>(),
     );
+    expect(
+      getIt<ObtenerBarberosActivosUseCase>(),
+      isA<ObtenerBarberosActivosUseCase>(),
+    );
+    expect(
+      getIt<ObtenerTodosBarberosUseCase>(),
+      isA<ObtenerTodosBarberosUseCase>(),
+    );
+    expect(getIt<CrearBarberoUseCase>(), isA<CrearBarberoUseCase>());
+    expect(
+      getIt<ActualizarBarberoUseCase>(),
+      isA<ActualizarBarberoUseCase>(),
+    );
   });
 
   test('registra los BLoCs como factories', () async {
@@ -160,6 +181,10 @@ void main() {
     final galeria2 = getIt<GaleriaBloc>();
     expect(galeria1, isNot(same(galeria2)));
 
+    final barberos1 = getIt<BarberosAdminBloc>();
+    final barberos2 = getIt<BarberosAdminBloc>();
+    expect(barberos1, isNot(same(barberos2)));
+
     await Future.wait([
       reserva1.close(),
       reserva2.close(),
@@ -177,6 +202,8 @@ void main() {
       bloqueos2.close(),
       galeria1.close(),
       galeria2.close(),
+      barberos1.close(),
+      barberos2.close(),
     ]);
   });
 }

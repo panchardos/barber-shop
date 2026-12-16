@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/entities/barbero.dart';
 import '../../domain/entities/servicio.dart';
 import '../../injection_container.dart';
 import '../blocs/reserva/reserva_bloc.dart';
@@ -8,26 +9,39 @@ import '../blocs/reserva/reserva_event.dart';
 import '../blocs/reserva/reserva_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatters.dart';
+import 'barbero_selector.dart';
 import 'section_title.dart';
 import 'time_slot_grid.dart';
 
 class NuevoTurnoSheet extends StatelessWidget {
   final DateTime fecha;
+  final Barbero? barberoFijo;
 
-  const NuevoTurnoSheet({super.key, required this.fecha});
+  const NuevoTurnoSheet({
+    super.key,
+    required this.fecha,
+    this.barberoFijo,
+  });
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) =>
-          getIt<ReservaBloc>()..add(ReservaIniciada(soloFecha(fecha))),
-      child: const _NuevoTurnoView(),
+      create: (_) => getIt<ReservaBloc>()..add(
+        ReservaIniciada(
+          soloFecha(fecha),
+          barberoFijo: barberoFijo,
+        ),
+      ),
+      child: _NuevoTurnoView(fecha: fecha, barberoFijo: barberoFijo),
     );
   }
 }
 
 class _NuevoTurnoView extends StatefulWidget {
-  const _NuevoTurnoView();
+  final DateTime fecha;
+  final Barbero? barberoFijo;
+
+  const _NuevoTurnoView({required this.fecha, this.barberoFijo});
 
   @override
   State<_NuevoTurnoView> createState() => _NuevoTurnoViewState();
@@ -78,7 +92,10 @@ class _NuevoTurnoViewState extends State<_NuevoTurnoView> {
               ReservaError(:final message) => _ErrorNuevoTurno(
                 message: message,
                 onRetry: () => context.read<ReservaBloc>().add(
-                  ReservaIniciada(soloFecha(DateTime.now())),
+                  ReservaIniciada(
+                    soloFecha(widget.fecha),
+                    barberoFijo: widget.barberoFijo,
+                  ),
                 ),
               ),
               ReservaSuccess() => const SizedBox.shrink(),
@@ -146,6 +163,24 @@ class _NuevoTurnoViewState extends State<_NuevoTurnoView> {
                     hintText: 'Elegí un servicio',
                   ),
                 ),
+                if (state.barberoFijo == null &&
+                    state.barberos.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  const SectionTitle('Barbero'),
+                  BarberoSelector(
+                    barberos: state.barberos,
+                    seleccionado: state.barberoSeleccionado,
+                    onChanged: (barbero) => context.read<ReservaBloc>().add(
+                      ReservaBarberoSeleccionado(barbero),
+                    ),
+                  ),
+                ] else if (state.barberoFijo != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Barbero: ${state.barberoFijo!.nombre}',
+                    style: AppTextStyles.muted,
+                  ),
+                ],
                 const SizedBox(height: 20),
                 const SectionTitle('Horario disponible'),
                 TimeSlotGrid(

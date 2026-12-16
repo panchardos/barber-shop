@@ -1,5 +1,7 @@
 import 'package:barber_shop/application/use_cases/cancelar_turno.dart';
+import 'package:barber_shop/application/use_cases/obtener_todos_barberos.dart';
 import 'package:barber_shop/application/use_cases/obtener_turnos_por_dia.dart';
+import 'package:barber_shop/domain/entities/barbero.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
 import 'package:barber_shop/presentation/blocs/agenda_admin/agenda_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/agenda_admin/agenda_admin_event.dart';
@@ -20,10 +22,11 @@ void main() {
       repository = FakeTurnoRepository();
     });
 
-    AgendaAdminBloc crearBloc() {
+    AgendaAdminBloc crearBloc({FakeBarberoRepository? barberos}) {
       return AgendaAdminBloc(
         ObtenerTurnosPorDiaUseCase(repository),
         CancelarTurnoUseCase(repository),
+        barberos == null ? null : ObtenerTodosBarberosUseCase(barberos),
       );
     }
 
@@ -124,5 +127,46 @@ void main() {
             .having((state) => state.errorMessage, 'error', isNull),
       ],
     );
+
+    test('carga barberos para el admin y filtra la agenda', () async {
+      const barbero1 = Barbero(
+        id: 'BAR-1',
+        nombre: 'Barbero 1',
+        usuario: 'barbero1',
+        activo: true,
+      );
+      const barbero2 = Barbero(
+        id: 'BAR-2',
+        nombre: 'Barbero 2',
+        usuario: 'barbero2',
+        activo: true,
+      );
+      final barberos = FakeBarberoRepository(barberos: [barbero1, barbero2]);
+      final turno1 = crearTurno(id: 'TRN-1', hora: '10:00')
+          .copyWith(barberoId: 'BAR-1', barberoNombre: 'Barbero 1');
+      final turno2 = crearTurno(id: 'TRN-2', hora: '10:00')
+          .copyWith(barberoId: 'BAR-2', barberoNombre: 'Barbero 2');
+      repository.turnos.addAll([turno1, turno2]);
+      final bloc = crearBloc(barberos: barberos);
+
+      bloc.add(AgendaAdminCargada(fecha: fecha));
+      await bloc.stream.firstWhere((state) => state is AgendaAdminLoaded);
+      var loaded = bloc.state as AgendaAdminLoaded;
+      expect(loaded.barberos, hasLength(2));
+      expect(loaded.turnos, hasLength(2));
+
+      bloc.add(const AgendaAdminFiltroBarberoSeleccionado('BAR-2'));
+      await bloc.stream.firstWhere(
+        (state) =>
+            state is AgendaAdminLoaded &&
+            !state.cargando &&
+            state.barberoFiltro == 'BAR-2',
+      );
+      loaded = bloc.state as AgendaAdminLoaded;
+      expect(loaded.turnos, hasLength(1));
+      expect(loaded.turnos.single.id, 'TRN-2');
+
+      bloc.close();
+    });
   });
 }

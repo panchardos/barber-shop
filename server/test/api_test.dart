@@ -112,6 +112,33 @@ void main() {
         as String;
   }
 
+  Future<Map<String, dynamic>> crearBarbero({
+    required String token,
+    String nombre = 'Barbero Dos',
+    String usuario = 'barbero2',
+    String password = 'clave-barbero',
+  }) async {
+    final response = await post('/api/barbers', {
+      'nombre': nombre,
+      'usuario': usuario,
+      'password': password,
+    }, token: token);
+    expect(response.statusCode, 201);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<String> loginBarbero(String usuario, String password) async {
+    final response = await post('/api/auth/login', {
+      'usuario': usuario,
+      'password': password,
+    });
+    expect(response.statusCode, 200);
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    expect(body['rol'], 'barbero');
+    expect(body['expiresAt'], isA<String>());
+    return body['token'] as String;
+  }
+
   test('health responde correctamente', () async {
     final response = await get('/api/health');
     expect(response.statusCode, 200);
@@ -283,6 +310,207 @@ void main() {
       'dataBase64': png,
     }, token: token);
     expect(excedido.statusCode, 400);
+  });
+
+  test('barberos: alta, edición, desactivación y login con rol', () async {
+    final token = await login();
+
+    final activosInicial = await get('/api/barbers/active');
+    expect(activosInicial.statusCode, 200);
+    final activosInicialJson =
+        jsonDecode(activosInicial.body) as List<dynamic>;
+    expect(activosInicialJson, hasLength(1));
+    expect(activosInicialJson.first['id'], 'BAR-1');
+
+    final sinToken = await get('/api/barbers');
+    expect(sinToken.statusCode, 401);
+
+    final adminList = await get('/api/barbers', token: token);
+    expect(adminList.statusCode, 200);
+    final adminListJson = jsonDecode(adminList.body) as List<dynamic>;
+    expect(adminListJson, hasLength(1));
+    expect(adminListJson.first.containsKey('password_hash'), isFalse);
+
+    final creado = await crearBarbero(token: token);
+    final barberoId = creado['id'] as String;
+    expect(creado['activo'], isTrue);
+
+    final duplicado = await post('/api/barbers', {
+      'nombre': 'Otro',
+      'usuario': 'BARBERO2',
+      'password': 'otra',
+    }, token: token);
+    expect(duplicado.statusCode, 409);
+
+    final loginResponse = await post('/api/auth/login', {
+      'usuario': 'barbero2',
+      'password': 'clave-barbero',
+    });
+    expect(loginResponse.statusCode, 200);
+    final loginJson = jsonDecode(loginResponse.body) as Map<String, dynamic>;
+    expect(loginJson['rol'], 'barbero');
+    expect(loginJson['barberoId'], barberoId);
+    expect(loginJson['nombre'], 'Barbero Dos');
+
+    final barberToken = loginJson['token'] as String;
+
+    final activos = await get('/api/barbers/active');
+    final activosJson = jsonDecode(activos.body) as List<dynamic>;
+    expect(activosJson, hasLength(2));
+
+    // Un barbero solo puede acceder a su agenda.
+    final crearServicio = await post('/api/services', {
+      'nombre': 'No permitido',
+      'duracionMinutos': 30,
+      'precio': 1000,
+    }, token: barberToken);
+    expect(crearServicio.statusCode, 403);
+
+    final actualizarConfig = await put('/api/config', {
+      'apertura': '09:00',
+      'cierre': '18:00',
+      'duracionBloqueMinutos': 30,
+    }, token: barberToken);
+    expect(actualizarConfig.statusCode, 403);
+
+    final crearBloqueo = await post('/api/bloqueos', {
+      'fechaYMD': '2030-01-15',
+      'todoElDia': true,
+    }, token: barberToken);
+    expect(crearBloqueo.statusCode, 403);
+
+    final listarBarberos = await get('/api/barbers', token: barberToken);
+    expect(listarBarberos.statusCode, 403);
+
+    final reset = await post('/api/demo/reset', {}, token: barberToken);
+    expect(reset.statusCode, 403);
+
+    final galeria = await post('/api/gallery', {
+      'contentType': 'image/png',
+      'dataBase64': base64Encode([1, 2, 3]),
+    }, token: barberToken);
+    expect(galeria.statusCode, 403);
+
+    final historial = await get(
+      '/api/appointments?telefono=2611234567',
+      token: barberToken,
+    );
+    expect(historial.statusCode, 403);
+
+    final agenda = await get(
+      '/api/appointments?fecha=2030-01-15',
+      token: barberToken,
+    );
+    expect(agenda.statusCode, 200);
+
+    final desactivado = await patch('/api/barbers/$barberoId', {
+      'activo': false,
+    }, token: token);
+    expect(desactivado.statusCode, 200);
+    expect(
+      (jsonDecode(desactivado.body) as Map<String, dynamic>)['activo'],
+      isFalse,
+    );
+
+    final loginDesactivado = await post('/api/auth/login', {
+      'usuario': 'barbero2',
+      'password': 'clave-barbero',
+    });
+    expect(loginDesactivado.statusCode, 401);
+
+    final agendaConTokenViejo = await get(
+      '/api/appointments?fecha=2030-01-15',
+      token: barberToken,
+    );
+    expect(agendaConTokenViejo.statusCode, 401);
+  });
+
+  test('agendas paralelas: mismo horario con distinto barbero', () async {
+    final token = await login();
+    final barbero2 = await crearBarbero(token: token);
+    final barbero2Id = barbero2['id'] as String;
+    final barberToken = await loginBarbero('barbero2', 'clave-barbero');
+
+    const fecha = '2030-02-10';
+    Map<String, dynamic> turnoBody(String id) => {
+      'id': id,
+      'clienteNombre': 'Cliente $id',
+      'clienteTelefono': '2611234567',
+      'servicioId': '1',
+      'fechaYMD': fecha,
+      'hora': '10:00',
+    };
+
+    final primero = await post('/api/appointments', turnoBody('TRN-PAR-1'));
+    expect(primero.statusCode, 201);
+    final primeroJson = jsonDecode(primero.body) as Map<String, dynamic>;
+    expect(primeroJson['barberoId'], 'BAR-1');
+
+    final segundo = await post('/api/appointments', turnoBody('TRN-PAR-2'));
+    expect(segundo.statusCode, 201);
+    final segundoJson = jsonDecode(segundo.body) as Map<String, dynamic>;
+    expect(segundoJson['barberoId'], barbero2Id);
+
+    final repetido = await post('/api/appointments', {
+      ...turnoBody('TRN-PAR-3'),
+      'barberoId': 'BAR-1',
+    });
+    expect(repetido.statusCode, 409);
+
+    final ocupados = await get('/api/ocupados?fecha=$fecha');
+    final ocupadosJson = jsonDecode(ocupados.body) as List<dynamic>;
+    expect(ocupadosJson, hasLength(2));
+
+    final ocupadosBarbero2 = await get(
+      '/api/ocupados?fecha=$fecha&barberoId=$barbero2Id',
+    );
+    final ocupadosBarbero2Json =
+        jsonDecode(ocupadosBarbero2.body) as List<dynamic>;
+    expect(ocupadosBarbero2Json, hasLength(1));
+    expect(ocupadosBarbero2Json.first['barberoId'], barbero2Id);
+
+    final agendaAdmin = await get(
+      '/api/appointments?fecha=$fecha&barberoId=$barbero2Id',
+      token: token,
+    );
+    final agendaAdminJson = jsonDecode(agendaAdmin.body) as List<dynamic>;
+    expect(agendaAdminJson, hasLength(1));
+    expect(agendaAdminJson.first['barberoNombre'], 'Barbero Dos');
+
+    final agendaBarbero = await get(
+      '/api/appointments?fecha=$fecha',
+      token: barberToken,
+    );
+    final agendaBarberoJson = jsonDecode(agendaBarbero.body) as List<dynamic>;
+    expect(agendaBarberoJson, hasLength(1));
+    expect(agendaBarberoJson.first['id'], 'TRN-PAR-2');
+
+    final cancelarAjeno = await delete(
+      '/api/appointments/TRN-PAR-1',
+      token: barberToken,
+    );
+    expect(cancelarAjeno.statusCode, 403);
+
+    final crearParaOtro = await post('/api/appointments', {
+      ...turnoBody('TRN-PAR-4'),
+      'hora': '11:00',
+      'barberoId': 'BAR-1',
+    }, token: barberToken);
+    expect(crearParaOtro.statusCode, 403);
+
+    final crearPropio = await post('/api/appointments', {
+      ...turnoBody('TRN-PAR-5'),
+      'hora': '11:00',
+    }, token: barberToken);
+    expect(crearPropio.statusCode, 201);
+    final crearPropioJson = jsonDecode(crearPropio.body) as Map<String, dynamic>;
+    expect(crearPropioJson['barberoId'], barbero2Id);
+
+    final cancelarPropio = await delete(
+      '/api/appointments/TRN-PAR-5',
+      token: barberToken,
+    );
+    expect(cancelarPropio.statusCode, 200);
   });
 
   test('reserva, conflicto, consulta y cancelación', () async {

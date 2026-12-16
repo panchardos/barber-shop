@@ -1,8 +1,19 @@
+import '../../domain/entities/sesion_usuario.dart';
+
 class StoredAuthSession {
   final String token;
   final DateTime expiresAt;
+  final RolUsuario rol;
+  final String? barberoId;
+  final String nombre;
 
-  const StoredAuthSession({required this.token, required this.expiresAt});
+  const StoredAuthSession({
+    required this.token,
+    required this.expiresAt,
+    this.rol = RolUsuario.admin,
+    this.barberoId,
+    this.nombre = 'Administrador',
+  });
 }
 
 abstract class AuthSessionStorage {

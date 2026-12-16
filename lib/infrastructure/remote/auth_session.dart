@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../domain/entities/sesion_usuario.dart';
 import 'auth_session_storage.dart';
 
 class AuthSession {
@@ -8,6 +9,9 @@ class AuthSession {
 
   String? _token;
   DateTime? _expiresAt;
+  RolUsuario _rol = RolUsuario.admin;
+  String? _barberoId;
+  String _nombre = 'Administrador';
   Timer? _vencimientoTimer;
   final StreamController<void> _expiraciones =
       StreamController<void>.broadcast();
@@ -28,11 +32,21 @@ class AuthSession {
       _expiresAt != null &&
       _now().isBefore(_expiresAt!);
 
+  SesionUsuario? get sesion => isAuthenticated
+      ? SesionUsuario(rol: _rol, barberoId: _barberoId, nombre: _nombre)
+      : null;
+
   Stream<void> get expiraciones => _expiraciones.stream;
 
   /// Guarda la sesión en memoria y en el almacenamiento persistente.
   /// Devuelve false si el token está vacío o ya venció.
-  bool setSession({required String token, required DateTime expiresAt}) {
+  bool setSession({
+    required String token,
+    required DateTime expiresAt,
+    RolUsuario rol = RolUsuario.admin,
+    String? barberoId,
+    String nombre = 'Administrador',
+  }) {
     if (token.isEmpty || !_now().isBefore(expiresAt)) {
       expire();
       return false;
@@ -40,7 +54,18 @@ class AuthSession {
 
     _token = token;
     _expiresAt = expiresAt;
-    _storage.write(StoredAuthSession(token: token, expiresAt: expiresAt));
+    _rol = rol;
+    _barberoId = barberoId;
+    _nombre = nombre;
+    _storage.write(
+      StoredAuthSession(
+        token: token,
+        expiresAt: expiresAt,
+        rol: rol,
+        barberoId: barberoId,
+        nombre: nombre,
+      ),
+    );
     _programarVencimiento();
     return true;
   }
@@ -50,6 +75,9 @@ class AuthSession {
     _vencimientoTimer = null;
     _token = null;
     _expiresAt = null;
+    _rol = RolUsuario.admin;
+    _barberoId = null;
+    _nombre = 'Administrador';
     _storage.clear();
   }
 
@@ -61,6 +89,9 @@ class AuthSession {
     _vencimientoTimer = null;
     _token = null;
     _expiresAt = null;
+    _rol = RolUsuario.admin;
+    _barberoId = null;
+    _nombre = 'Administrador';
     _storage.clear();
     if (teniaSesion && !_expiraciones.isClosed) {
       _expiraciones.add(null);
@@ -84,6 +115,9 @@ class AuthSession {
 
     _token = guardada.token;
     _expiresAt = guardada.expiresAt;
+    _rol = guardada.rol;
+    _barberoId = guardada.barberoId;
+    _nombre = guardada.nombre;
     _programarVencimiento();
   }
 

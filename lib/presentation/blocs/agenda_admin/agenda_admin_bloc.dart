@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../application/use_cases/cancelar_turno.dart';
+import '../../../application/use_cases/obtener_todos_barberos.dart';
 import '../../../application/use_cases/obtener_turnos_por_dia.dart';
+import '../../../domain/entities/barbero.dart';
 import '../../utils/date_formatters.dart';
 import '../../utils/demo_config.dart';
 import 'agenda_admin_event.dart';
@@ -10,11 +12,16 @@ import 'agenda_admin_state.dart';
 class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
   final ObtenerTurnosPorDiaUseCase _obtenerTurnos;
   final CancelarTurnoUseCase _cancelarTurno;
+  final ObtenerTodosBarberosUseCase? _obtenerBarberos;
 
-  AgendaAdminBloc(this._obtenerTurnos, this._cancelarTurno)
-    : super(const AgendaAdminInitial()) {
+  AgendaAdminBloc(
+    this._obtenerTurnos,
+    this._cancelarTurno, [
+    this._obtenerBarberos,
+  ]) : super(const AgendaAdminInitial()) {
     on<AgendaAdminCargada>(_onCargada);
     on<AgendaAdminFechaSeleccionada>(_onFechaSeleccionada);
+    on<AgendaAdminFiltroBarberoSeleccionado>(_onFiltroBarberoSeleccionado);
     on<AgendaAdminTurnoCancelado>(_onTurnoCancelado);
     on<AgendaAdminRefrescada>(_onRefrescada);
     on<AgendaAdminMensajeLimpiado>(_onMensajeLimpiado);
@@ -29,8 +36,21 @@ class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
     await DemoConfig.pausa();
 
     try {
-      final turnos = await _obtenerTurnos.execute(fechaYMD(fecha));
-      emit(AgendaAdminLoaded(turnos: turnos, fecha: fecha));
+      final turnos = await _obtenerTurnos.execute(
+        fechaYMD(fecha),
+        barberoId: event.barberoId,
+      );
+      final barberos = event.cargarBarberos && _obtenerBarberos != null
+          ? await _obtenerBarberos.execute()
+          : const <Barbero>[];
+      emit(
+        AgendaAdminLoaded(
+          turnos: turnos,
+          fecha: fecha,
+          barberos: barberos,
+          barberoFiltro: event.barberoId,
+        ),
+      );
     } catch (e) {
       emit(AgendaAdminError(e.toString()));
     }
@@ -61,7 +81,10 @@ class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
     await DemoConfig.pausa();
 
     try {
-      final turnos = await _obtenerTurnos.execute(fechaYMD(fecha));
+      final turnos = await _obtenerTurnos.execute(
+        fechaYMD(fecha),
+        barberoId: actual.barberoFiltro,
+      );
       emit(
         actual.copyWith(
           fecha: fecha,
@@ -74,6 +97,50 @@ class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
       emit(
         actual.copyWith(
           fecha: fecha,
+          turnos: const [],
+          cargando: false,
+          errorMessage: e.toString(),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onFiltroBarberoSeleccionado(
+    AgendaAdminFiltroBarberoSeleccionado event,
+    Emitter<AgendaAdminState> emit,
+  ) async {
+    final actual = state;
+    if (actual is! AgendaAdminLoaded) return;
+
+    emit(
+      actual.copyWith(
+        barberoFiltro: event.barberoId,
+        turnos: const [],
+        cargando: true,
+        errorMessage: null,
+        successMessage: null,
+      ),
+    );
+
+    await DemoConfig.pausa();
+
+    try {
+      final turnos = await _obtenerTurnos.execute(
+        fechaYMD(actual.fecha),
+        barberoId: event.barberoId,
+      );
+      emit(
+        actual.copyWith(
+          barberoFiltro: event.barberoId,
+          turnos: turnos,
+          cargando: false,
+          errorMessage: null,
+        ),
+      );
+    } catch (e) {
+      emit(
+        actual.copyWith(
+          barberoFiltro: event.barberoId,
           turnos: const [],
           cargando: false,
           errorMessage: e.toString(),
@@ -101,7 +168,10 @@ class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
 
     try {
       await _cancelarTurno.execute(event.turno.id);
-      final turnos = await _obtenerTurnos.execute(fechaYMD(actual.fecha));
+      final turnos = await _obtenerTurnos.execute(
+        fechaYMD(actual.fecha),
+        barberoId: actual.barberoFiltro,
+      );
 
       emit(
         actual.copyWith(
@@ -127,8 +197,15 @@ class AgendaAdminBloc extends Bloc<AgendaAdminEvent, AgendaAdminState> {
 
     emit(actual.copyWith(cargando: true, errorMessage: null));
     await DemoConfig.pausa();
-    final turnos = await _obtenerTurnos.execute(fechaYMD(actual.fecha));
-    emit(actual.copyWith(turnos: turnos, cargando: false));
+    try {
+      final turnos = await _obtenerTurnos.execute(
+        fechaYMD(actual.fecha),
+        barberoId: actual.barberoFiltro,
+      );
+      emit(actual.copyWith(turnos: turnos, cargando: false));
+    } catch (e) {
+      emit(actual.copyWith(cargando: false, errorMessage: e.toString()));
+    }
   }
 
   void _onMensajeLimpiado(

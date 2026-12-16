@@ -9,6 +9,7 @@ import 'presentation/blocs/auth/auth_bloc.dart';
 import 'presentation/blocs/auth/auth_event.dart';
 import 'presentation/pages/admin_gate.dart';
 import 'presentation/pages/agenda_admin_page.dart';
+import 'presentation/pages/barberos_admin_page.dart';
 import 'presentation/pages/bloqueos_admin_page.dart';
 import 'presentation/pages/configuracion_agenda_page.dart';
 import 'presentation/pages/galeria_admin_page.dart';
@@ -51,15 +52,23 @@ class BarberiaApp extends StatelessWidget {
         AppRoutes.reserva: (_) => const ReservaClientePage(),
         AppRoutes.admin: (_) => const AdminGate(child: AgendaAdminPage()),
         AppRoutes.adminServicios: (_) =>
-            const AdminGate(child: ServiciosAdminPage()),
-        AppRoutes.adminConfiguracion: (_) =>
-            const AdminGate(child: ConfiguracionAgendaPage()),
-        AppRoutes.adminHistorial: (_) =>
-            const AdminGate(child: HistorialClientePage()),
-        AppRoutes.adminBloqueos: (_) =>
-            const AdminGate(child: BloqueosAdminPage()),
+            const AdminGate(soloAdmin: true, child: ServiciosAdminPage()),
+        AppRoutes.adminConfiguracion: (_) => const AdminGate(
+          soloAdmin: true,
+          child: ConfiguracionAgendaPage(),
+        ),
+        AppRoutes.adminHistorial: (_) => const AdminGate(
+          soloAdmin: true,
+          child: HistorialClientePage(),
+        ),
+        AppRoutes.adminBloqueos: (_) => const AdminGate(
+          soloAdmin: true,
+          child: BloqueosAdminPage(),
+        ),
         AppRoutes.adminGaleria: (_) =>
-            const AdminGate(child: GaleriaAdminPage()),
+            const AdminGate(soloAdmin: true, child: GaleriaAdminPage()),
+        AppRoutes.adminBarberos: (_) =>
+            const AdminGate(soloAdmin: true, child: BarberosAdminPage()),
       },
     );
   }
