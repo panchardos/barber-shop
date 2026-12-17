@@ -41,6 +41,7 @@ class ServerApi {
     router.get('/api/config', _getConfig);
     router.get('/api/ocupados', _occupied);
     router.get('/api/bloqueos', _listBloqueos);
+    router.get('/api/pausas', _listPausas);
     router.get('/api/barbers/active', _listActiveBarbers);
     router.get('/api/gallery', _listGallery);
     router.get('/api/gallery/<id>/image', _galleryImage);
@@ -48,6 +49,8 @@ class ServerApi {
 
     router.post('/api/bloqueos', _createBloqueo);
     router.delete('/api/bloqueos/<id>', _deleteBloqueo);
+    router.post('/api/pausas', _createPausa);
+    router.delete('/api/pausas/<id>', _deletePausa);
 
     router.get('/api/appointments', _listAppointments);
     router.delete('/api/appointments/<id>', _cancelAppointment);
@@ -209,16 +212,12 @@ class ServerApi {
     final apertura = _requiredString(body, 'apertura');
     final cierre = _requiredString(body, 'cierre');
     final duracion = _requiredInt(body, 'duracionBloqueMinutos');
-    final pausaInicio = _optionalString(body, 'pausaInicio');
-    final pausaFin = _optionalString(body, 'pausaFin');
     final diasLaborales = _diasLaborales(body['diasLaborales']);
 
     ServerAvailability.validateConfig(
       apertura: apertura,
       cierre: cierre,
       duracionBloqueMinutos: duracion,
-      pausaInicio: pausaInicio,
-      pausaFin: pausaFin,
       diasLaborales: diasLaborales,
     );
 
@@ -226,8 +225,6 @@ class ServerApi {
       apertura: apertura,
       cierre: cierre,
       duracionBloqueMinutos: duracion,
-      pausaInicio: pausaInicio,
-      pausaFin: pausaFin,
       diasLaborales: diasLaborales,
     );
 
@@ -320,6 +317,134 @@ class ServerApi {
     return jsonResponse({'ok': true});
   }
 
+  Future<Response> _listPausas(Request request) async {
+    final rows = await db.listPausas();
+    return jsonResponse(rows.map(_pausaJson).toList());
+  }
+
+  Future<Response> _createPausa(Request request) async {
+    final (unauthorized, info) = await _autenticar(request);
+    if (unauthorized != null) return unauthorized;
+
+    final body = await readJson(request);
+    final tipoRaw = _optionalString(body, 'tipo') ?? 'semanal';
+    if (tipoRaw != 'semanal' && tipoRaw != 'fecha' && tipoRaw != 'rango') {
+      throw const ApiException(
+        400,
+        'El tipo de pausa debe ser semanal, fecha o rango.',
+      );
+    }
+
+    List<int> diasSemana = const [];
+    String? fechaInicio;
+    String? fechaFin;
+    if (tipoRaw == 'semanal') {
+      diasSemana = _diasSemana(body['diasSemana']);
+    } else if (tipoRaw == 'fecha') {
+      fechaInicio = _requiredString(body, 'fechaInicio');
+      _validarFecha(fechaInicio);
+      fechaFin = fechaInicio;
+    } else {
+      fechaInicio = _requiredString(body, 'fechaInicio');
+      fechaFin = _requiredString(body, 'fechaFin');
+      _validarFecha(fechaInicio);
+      _validarFecha(fechaFin);
+      if (fechaInicio.compareTo(fechaFin) > 0) {
+        throw const ApiException(
+          400,
+          'La fecha de fin no puede ser anterior a la de inicio.',
+        );
+      }
+    }
+
+    final todoElDia = _boolOrDefault(body, 'todoElDia');
+    String? horaInicio;
+    String? horaFin;
+    if (!todoElDia) {
+      horaInicio = _requiredString(body, 'horaInicio');
+      horaFin = _requiredString(body, 'horaFin');
+      _validarHora(horaInicio);
+      _validarHora(horaFin);
+      if (horaInicio.compareTo(horaFin) >= 0) {
+        throw const ApiException(
+          400,
+          'La pausa debe comenzar antes de terminar.',
+        );
+      }
+
+      final config = await db.getConfig();
+      try {
+        ServerAvailability.validatePausa(
+          apertura: config['apertura'] as String,
+          cierre: config['cierre'] as String,
+          horaInicio: horaInicio,
+          horaFin: horaFin,
+        );
+      } on FormatException catch (error) {
+        throw ApiException(400, error.message);
+      }
+    }
+
+    final barberoId = _optionalString(body, 'barberoId');
+    if (info!.esBarbero) {
+      final propioId = info.barberId;
+      if (propioId == null || barberoId != propioId) {
+        return errorResponse(
+          403,
+          'Un barbero solo puede crear sus propias pausas.',
+        );
+      }
+    }
+    if (barberoId != null) {
+      final barbero = await db.findBarber(barberoId);
+      if (barbero == null) {
+        return errorResponse(404, 'Barbero no encontrado.');
+      }
+    }
+
+    final idBody = (body['id'] as String?)?.trim();
+    final id = idBody == null || idBody.isEmpty
+        ? 'PAU-${DateTime.now().microsecondsSinceEpoch}'
+        : idBody;
+    final dias = tipoRaw == 'semanal'
+        ? (diasSemana.toList()..sort()).join(',')
+        : null;
+
+    await db.insertPausa(
+      id: id,
+      tipo: tipoRaw,
+      diasSemana: dias,
+      fechaInicio: fechaInicio,
+      fechaFin: fechaFin,
+      todoElDia: todoElDia,
+      horaInicio: todoElDia ? null : horaInicio,
+      horaFin: todoElDia ? null : horaFin,
+      barberoId: barberoId,
+    );
+
+    final row = await db.findPausa(id);
+    return jsonResponse(_pausaJson(row!), status: 201);
+  }
+
+  Future<Response> _deletePausa(Request request, String id) async {
+    final (unauthorized, info) = await _autenticar(request);
+    if (unauthorized != null) return unauthorized;
+
+    final pausa = await db.findPausa(id);
+    if (pausa == null) {
+      return errorResponse(404, 'Pausa no encontrada.');
+    }
+    if (info!.esBarbero && pausa['barbero_id'] != info.barberId) {
+      return errorResponse(
+        403,
+        'Un barbero solo puede eliminar sus propias pausas.',
+      );
+    }
+
+    await db.deletePausa(id);
+    return jsonResponse({'ok': true});
+  }
+
   Future<Response> _createAppointment(Request request) async {
     final body = await readJson(request);
 
@@ -338,6 +463,7 @@ class ServerApi {
 
     final config = await db.getConfig();
     final bloqueos = await db.listBloqueos(fechaYMD);
+    final pausas = await db.listPausas();
 
     final tokenInfo = auth.validateToken(bearerToken(request));
     AuthTokenInfo? barberoLogueado;
@@ -389,6 +515,8 @@ class ServerApi {
         service: service,
         occupied: occupied,
         bloqueos: bloqueos,
+        pausas: pausas,
+        barberoId: barbero['id'] as String,
       );
       if (disponible) {
         barberoElegido = barbero;
@@ -752,8 +880,6 @@ class ServerApi {
       'apertura': row['apertura'],
       'cierre': row['cierre'],
       'duracionBloqueMinutos': row['duracion_bloque_minutos'],
-      'pausaInicio': row['pausa_inicio'],
-      'pausaFin': row['pausa_fin'],
       'diasLaborales': _parseDiasLaborales(row['dias_laborales'] as String?),
     };
   }
@@ -766,6 +892,23 @@ class ServerApi {
       'horaInicio': row['hora_inicio'],
       'horaFin': row['hora_fin'],
       'motivo': row['motivo'],
+    };
+  }
+
+  Map<String, dynamic> _pausaJson(Map<String, dynamic> row) {
+    final tipo = row['tipo'] as String? ?? 'semanal';
+    return {
+      'id': row['id'],
+      'tipo': tipo,
+      'diasSemana': tipo == 'semanal'
+          ? _parseDiasLaborales(row['dias_semana'] as String?)
+          : const <int>[],
+      'fechaInicio': row['fecha_inicio'],
+      'fechaFin': row['fecha_fin'],
+      'todoElDia': (row['todo_el_dia'] as int? ?? 0) == 1,
+      'horaInicio': row['hora_inicio'],
+      'horaFin': row['hora_fin'],
+      'barberoId': row['barbero_id'],
     };
   }
 
@@ -829,6 +972,29 @@ class ServerApi {
       throw const ApiException(
         400,
         'Seleccioná al menos un día de atención.',
+      );
+    }
+    return dias;
+  }
+
+  List<int> _diasSemana(Object? value) {
+    if (value == null) {
+      throw const ApiException(400, 'diasSemana es obligatorio.');
+    }
+    if (value is! List) {
+      throw const ApiException(400, 'diasSemana debe ser una lista.');
+    }
+    final dias = value
+        .whereType<num>()
+        .map((dia) => dia.toInt())
+        .where((dia) => dia >= 1 && dia <= 7)
+        .toSet()
+        .toList()
+      ..sort();
+    if (dias.isEmpty) {
+      throw const ApiException(
+        400,
+        'Seleccioná al menos un día válido para la pausa.',
       );
     }
     return dias;

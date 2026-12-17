@@ -7,6 +7,7 @@ import 'package:barber_shop/presentation/pages/bloqueos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/configuracion_agenda_page.dart';
 import 'package:barber_shop/presentation/pages/galeria_admin_page.dart';
 import 'package:barber_shop/presentation/pages/historial_cliente_page.dart';
+import 'package:barber_shop/presentation/pages/pausas_admin_page.dart';
 import 'package:barber_shop/presentation/pages/reserva_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/servicios_admin_page.dart';
 import 'package:barber_shop/presentation/theme/app_theme.dart';
@@ -92,7 +93,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PARÁMETROS DEL LOCAL'), findsOneWidget);
+    expect(find.text('GESTIONAR PAUSAS'), findsOneWidget);
     expect(find.byTooltip('Configuración'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la pantalla de pausas se construye', (tester) async {
+    await tester.pumpWidget(app(const PausasAdminPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PAUSAS'), findsOneWidget);
+    expect(find.text('AGREGAR PAUSA'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

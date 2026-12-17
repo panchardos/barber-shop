@@ -1,11 +1,13 @@
 import '../../domain/entities/barbero.dart';
 import '../../domain/entities/cliente.dart';
+import '../../domain/entities/pausa.dart';
 import '../../domain/entities/servicio.dart';
 import '../../domain/entities/turno.dart';
 import '../../domain/exceptions/domain_exceptions.dart';
 import '../../domain/ports/barbero_repository.dart';
 import '../../domain/ports/bloqueo_repository.dart';
 import '../../domain/ports/configuracion_repository.dart';
+import '../../domain/ports/pausa_repository.dart';
 import '../../domain/ports/turno_repository.dart';
 import '../../domain/services/disponibilidad_horaria_service.dart';
 
@@ -15,6 +17,7 @@ class AgendarTurnoUseCase {
   final DisponibilidadHorariaService _disponibilidadService;
   final BloqueoRepository? _bloqueoRepository;
   final BarberoRepository? _barberoRepository;
+  final PausaRepository? _pausaRepository;
 
   static int _secuencia = 0;
 
@@ -24,6 +27,7 @@ class AgendarTurnoUseCase {
     this._disponibilidadService, [
     this._bloqueoRepository,
     this._barberoRepository,
+    this._pausaRepository,
   ]);
 
   /// Ejecuta la acción de agendar un turno.
@@ -47,6 +51,7 @@ class AgendarTurnoUseCase {
     final ocupados = await _turnoRepository.findOcupadosByDate(fechaYMD);
     final bloqueos =
         await _bloqueoRepository?.findByDate(fechaYMD) ?? const [];
+    final pausas = await _pausaRepository?.findAll() ?? const <Pausa>[];
 
     Barbero? barberoElegido;
     final barberoRepository = _barberoRepository;
@@ -58,6 +63,7 @@ class AgendarTurnoUseCase {
         servicio: servicioSeleccionado,
         turnosDelDia: ocupados,
         bloqueos: bloqueos,
+        pausas: pausas,
       );
       if (!disponible) {
         throw HorarioNoDisponibleException(fechaYMD, hora);
@@ -82,6 +88,8 @@ class AgendarTurnoUseCase {
           servicio: servicioSeleccionado,
           turnosDelDia: turnosDelBarbero,
           bloqueos: bloqueos,
+          pausas: pausas,
+          barberoId: barbero.id,
         );
         if (disponible) {
           barberoElegido = barbero;

@@ -6,6 +6,7 @@ import 'package:barber_shop/domain/entities/bloqueo.dart';
 import 'package:barber_shop/domain/entities/configuracion_agenda.dart';
 import 'package:barber_shop/domain/entities/estado_turno.dart';
 import 'package:barber_shop/domain/entities/foto_galeria.dart';
+import 'package:barber_shop/domain/entities/pausa.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
 import 'package:barber_shop/domain/entities/sesion_usuario.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
@@ -15,6 +16,7 @@ import 'package:barber_shop/domain/ports/barbero_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
 import 'package:barber_shop/domain/ports/galeria_repository.dart';
+import 'package:barber_shop/domain/ports/pausa_repository.dart';
 import 'package:barber_shop/domain/ports/servicio_repository.dart';
 import 'package:barber_shop/domain/ports/turno_repository.dart';
 
@@ -115,6 +117,44 @@ class FakeBloqueoRepository implements BloqueoRepository {
     return bloqueos
         .where((bloqueo) => bloqueo.fechaYMD == fechaYMD)
         .toList();
+  }
+}
+
+class FakePausaRepository implements PausaRepository {
+  FakePausaRepository({List<Pausa>? pausas}) : pausas = pausas ?? [];
+
+  final List<Pausa> pausas;
+  bool failOnSave = false;
+  bool failOnDelete = false;
+
+  @override
+  Future<void> save(Pausa pausa) async {
+    if (failOnSave) {
+      throw PersistenceFailureException('Fallo simulado al guardar');
+    }
+    final index = pausas.indexWhere((p) => p.id == pausa.id);
+    if (index >= 0) {
+      pausas[index] = pausa;
+    } else {
+      pausas.add(pausa);
+    }
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    if (failOnDelete) {
+      throw PersistenceFailureException('Fallo simulado al eliminar');
+    }
+    final index = pausas.indexWhere((p) => p.id == id);
+    if (index < 0) {
+      throw PausaNotFoundException(id);
+    }
+    pausas.removeAt(index);
+  }
+
+  @override
+  Future<List<Pausa>> findAll() async {
+    return List.unmodifiable(pausas);
   }
 }
 

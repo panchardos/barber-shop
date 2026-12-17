@@ -13,13 +13,16 @@ import 'package:barber_shop/application/use_cases/obtener_horarios_disponibles.d
 import 'package:barber_shop/application/use_cases/obtener_turnos_por_dia.dart';
 import 'package:barber_shop/application/use_cases/cerrar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/crear_bloqueo.dart';
+import 'package:barber_shop/application/use_cases/crear_pausa.dart';
 import 'package:barber_shop/application/use_cases/eliminar_bloqueo.dart';
+import 'package:barber_shop/application/use_cases/eliminar_pausa.dart';
 import 'package:barber_shop/application/use_cases/eliminar_foto_galeria.dart';
 import 'package:barber_shop/application/use_cases/iniciar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/observar_sesion_admin.dart';
 import 'package:barber_shop/application/use_cases/obtener_bloqueos_por_dia.dart';
 import 'package:barber_shop/application/use_cases/obtener_configuracion_agenda.dart';
 import 'package:barber_shop/application/use_cases/obtener_galeria.dart';
+import 'package:barber_shop/application/use_cases/obtener_pausas.dart';
 import 'package:barber_shop/application/use_cases/reordenar_galeria.dart';
 import 'package:barber_shop/application/use_cases/subir_foto_galeria.dart';
 import 'package:barber_shop/application/use_cases/verificar_sesion_admin.dart';
@@ -28,6 +31,7 @@ import 'package:barber_shop/domain/ports/barbero_repository.dart';
 import 'package:barber_shop/domain/ports/bloqueo_repository.dart';
 import 'package:barber_shop/domain/ports/configuracion_repository.dart';
 import 'package:barber_shop/domain/ports/galeria_repository.dart';
+import 'package:barber_shop/domain/ports/pausa_repository.dart';
 import 'package:barber_shop/domain/ports/servicio_repository.dart';
 import 'package:barber_shop/domain/ports/turno_repository.dart';
 import 'package:barber_shop/infrastructure/adapters/allow_all_auth_adapter.dart';
@@ -35,6 +39,7 @@ import 'package:barber_shop/infrastructure/adapters/in_memory_barbero_adapter.da
 import 'package:barber_shop/infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_configuracion_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_galeria_adapter.dart';
+import 'package:barber_shop/infrastructure/adapters/in_memory_pausa_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_servicio_adapter.dart';
 import 'package:barber_shop/infrastructure/adapters/in_memory_turno_adapter.dart';
 import 'package:barber_shop/domain/services/disponibilidad_horaria_service.dart';
@@ -46,6 +51,7 @@ import 'package:barber_shop/presentation/blocs/bloqueos_admin/bloqueos_admin_blo
 import 'package:barber_shop/presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
 import 'package:barber_shop/presentation/blocs/galeria/galeria_bloc.dart';
 import 'package:barber_shop/presentation/blocs/historial_cliente/historial_cliente_bloc.dart';
+import 'package:barber_shop/presentation/blocs/pausas_admin/pausas_admin_bloc.dart';
 import 'package:barber_shop/presentation/blocs/reserva/reserva_bloc.dart';
 import 'package:barber_shop/presentation/blocs/servicios_admin/servicios_admin_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,9 +75,13 @@ void main() {
     expect(getIt<AuthRepository>(), isA<AllowAllAuthAdapter>());
     expect(getIt<BarberoRepository>(), isA<InMemoryBarberoAdapter>());
     expect(getIt<BloqueoRepository>(), isA<InMemoryBloqueoAdapter>());
+    expect(getIt<PausaRepository>(), isA<InMemoryPausaAdapter>());
     expect(getIt<GaleriaRepository>(), isA<InMemoryGaleriaAdapter>());
     expect(getIt<CrearBloqueoUseCase>(), isA<CrearBloqueoUseCase>());
     expect(getIt<EliminarBloqueoUseCase>(), isA<EliminarBloqueoUseCase>());
+    expect(getIt<CrearPausaUseCase>(), isA<CrearPausaUseCase>());
+    expect(getIt<EliminarPausaUseCase>(), isA<EliminarPausaUseCase>());
+    expect(getIt<ObtenerPausasUseCase>(), isA<ObtenerPausasUseCase>());
     expect(
       getIt<ObtenerBloqueosPorDiaUseCase>(),
       isA<ObtenerBloqueosPorDiaUseCase>(),
@@ -165,6 +175,10 @@ void main() {
     final configuracion2 = getIt<ConfiguracionAgendaBloc>();
     expect(configuracion1, isNot(same(configuracion2)));
 
+    final pausas1 = getIt<PausasAdminBloc>();
+    final pausas2 = getIt<PausasAdminBloc>();
+    expect(pausas1, isNot(same(pausas2)));
+
     final auth1 = getIt<AuthBloc>();
     final auth2 = getIt<AuthBloc>();
     expect(auth1, isNot(same(auth2)));
@@ -194,6 +208,8 @@ void main() {
       servicios2.close(),
       configuracion1.close(),
       configuracion2.close(),
+      pausas1.close(),
+      pausas2.close(),
       historial1.close(),
       historial2.close(),
       auth1.close(),

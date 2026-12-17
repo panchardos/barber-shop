@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/configuracion_agenda.dart';
 import '../../injection_container.dart';
+import '../app_routes.dart';
 import '../blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
 import '../blocs/configuracion_agenda/configuracion_agenda_event.dart';
 import '../blocs/configuracion_agenda/configuracion_agenda_state.dart';
@@ -39,8 +40,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
   final _aperturaCtrl = TextEditingController();
   final _cierreCtrl = TextEditingController();
   final _intervaloCtrl = TextEditingController();
-  final _pausaInicioCtrl = TextEditingController();
-  final _pausaFinCtrl = TextEditingController();
   Set<int> _diasLaborales = {...ConfiguracionAgenda.diasLaboralesPorDefecto};
 
   @override
@@ -48,8 +47,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
     _aperturaCtrl.dispose();
     _cierreCtrl.dispose();
     _intervaloCtrl.dispose();
-    _pausaInicioCtrl.dispose();
-    _pausaFinCtrl.dispose();
     super.dispose();
   }
 
@@ -73,12 +70,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
       return 'Debe ser un número mayor a 0';
     }
     return null;
-  }
-
-  String? _validarHoraOpcional(String? value) {
-    final hora = value?.trim() ?? '';
-    if (hora.isEmpty) return null;
-    return _validarHora(hora);
   }
 
   int? _horaAMinutos(String hora) {
@@ -110,18 +101,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
       return;
     }
 
-    final pausaInicio = _pausaInicioCtrl.text.trim();
-    final pausaFin = _pausaFinCtrl.text.trim();
-    if (pausaInicio.isEmpty != pausaFin.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Completá las dos horas de la pausa o dejá ambas vacías'),
-          backgroundColor: AppColors.rojo,
-        ),
-      );
-      return;
-    }
-
     if (_diasLaborales.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -132,45 +111,11 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
       return;
     }
 
-    if (pausaInicio.isNotEmpty) {
-      final inicioMin = _horaAMinutos(pausaInicio);
-      final finMin = _horaAMinutos(pausaFin);
-      if (inicioMin == null || finMin == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('La pausa debe usar el formato HH:MM'),
-            backgroundColor: AppColors.rojo,
-          ),
-        );
-        return;
-      }
-      if (inicioMin >= finMin) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('La pausa debe comenzar antes de terminar'),
-            backgroundColor: AppColors.rojo,
-          ),
-        );
-        return;
-      }
-      if (inicioMin < aperturaMinutos || finMin > cierreMinutos) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('La pausa debe estar dentro del horario de atención'),
-            backgroundColor: AppColors.rojo,
-          ),
-        );
-        return;
-      }
-    }
-
     context.read<ConfiguracionAgendaBloc>().add(
       ConfiguracionAgendaGuardada(
         apertura: apertura,
         cierre: cierre,
         duracionBloque: int.parse(_intervaloCtrl.text.trim()),
-        pausaInicio: pausaInicio.isEmpty ? null : pausaInicio,
-        pausaFin: pausaFin.isEmpty ? null : pausaFin,
         diasLaborales: _diasLaborales,
       ),
     );
@@ -180,8 +125,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
     final apertura = state.configuracion.apertura;
     final cierre = state.configuracion.cierre;
     final duracion = state.configuracion.duracionBloqueMinutos.toString();
-    final pausaInicio = state.configuracion.pausaInicio ?? '';
-    final pausaFin = state.configuracion.pausaFin ?? '';
 
     if (_aperturaCtrl.text != apertura) {
       _aperturaCtrl.text = apertura;
@@ -191,12 +134,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
     }
     if (_intervaloCtrl.text != duracion) {
       _intervaloCtrl.text = duracion;
-    }
-    if (_pausaInicioCtrl.text != pausaInicio) {
-      _pausaInicioCtrl.text = pausaInicio;
-    }
-    if (_pausaFinCtrl.text != pausaFin) {
-      _pausaFinCtrl.text = pausaFin;
     }
     _diasLaborales = {...state.configuracion.diasLaborales};
   }
@@ -316,30 +253,6 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
                         );
                       }),
                     ),
-                    const SizedBox(height: 24),
-                    const SectionTitle('Pausa / almuerzo (opcional)'),
-                    const Text(
-                      'Si completás ambas horas, no se ofrecerán turnos durante ese rango.',
-                      style: AppTextStyles.muted,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _pausaInicioCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Inicio de la pausa (HH:MM)',
-                        prefixIcon: Icon(Icons.free_breakfast_outlined),
-                      ),
-                      validator: _validarHoraOpcional,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _pausaFinCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Fin de la pausa (HH:MM)',
-                        prefixIcon: Icon(Icons.free_breakfast_outlined),
-                      ),
-                      validator: _validarHoraOpcional,
-                    ),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
                       onPressed: state.guardando
@@ -362,6 +275,16 @@ class _ConfiguracionAgendaViewState extends State<_ConfiguracionAgendaView> {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pushReplacementNamed(
+              context,
+              AppRoutes.adminPausas,
+            ),
+            icon: const Icon(Icons.free_breakfast_outlined),
+            label: const Text('GESTIONAR PAUSAS'),
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );

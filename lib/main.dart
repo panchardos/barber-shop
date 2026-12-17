@@ -14,6 +14,7 @@ import 'presentation/pages/bloqueos_admin_page.dart';
 import 'presentation/pages/configuracion_agenda_page.dart';
 import 'presentation/pages/galeria_admin_page.dart';
 import 'presentation/pages/historial_cliente_page.dart';
+import 'presentation/pages/pausas_admin_page.dart';
 import 'presentation/pages/reserva_cliente_page.dart';
 import 'presentation/pages/servicios_admin_page.dart';
 import 'presentation/theme/app_theme.dart';
@@ -56,6 +57,9 @@ class BarberiaApp extends StatelessWidget {
         AppRoutes.adminConfiguracion: (_) => const AdminGate(
           soloAdmin: true,
           child: ConfiguracionAgendaPage(),
+        ),
+        AppRoutes.adminPausas: (_) => const AdminGate(
+          child: PausasAdminPage(),
         ),
         AppRoutes.adminHistorial: (_) => const AdminGate(
           soloAdmin: true,

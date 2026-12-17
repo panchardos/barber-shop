@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 
 enum AdminSection {
   agenda,
+  pausas,
   servicios,
   galeria,
   configuracion,
@@ -119,6 +120,12 @@ class _AdminDrawer extends StatelessWidget {
                     selected: selected == AdminSection.agenda,
                     onTap: () => _navegar(context, AdminSection.agenda),
                   ),
+                  _DrawerItem(
+                    icon: Icons.free_breakfast_outlined,
+                    label: 'Pausas',
+                    selected: selected == AdminSection.pausas,
+                    onTap: () => _navegar(context, AdminSection.pausas),
+                  ),
                   if (esAdmin) ...[
                     _DrawerItem(
                       icon: Icons.people_outline,
@@ -197,6 +204,7 @@ class _AdminDrawer extends StatelessWidget {
 
     final route = switch (section) {
       AdminSection.agenda => AppRoutes.admin,
+      AdminSection.pausas => AppRoutes.adminPausas,
       AdminSection.servicios => AppRoutes.adminServicios,
       AdminSection.galeria => AppRoutes.adminGaleria,
       AdminSection.configuracion => AppRoutes.adminConfiguracion,

@@ -9,6 +9,7 @@ import 'domain/ports/barbero_repository.dart';
 import 'domain/ports/bloqueo_repository.dart';
 import 'domain/ports/configuracion_repository.dart';
 import 'domain/ports/galeria_repository.dart';
+import 'domain/ports/pausa_repository.dart';
 import 'domain/ports/servicio_repository.dart';
 import 'domain/ports/turno_repository.dart';
 import 'domain/services/disponibilidad_horaria_service.dart';
@@ -19,9 +20,11 @@ import 'infrastructure/adapters/in_memory_barbero_adapter.dart';
 import 'infrastructure/adapters/in_memory_bloqueo_adapter.dart';
 import 'infrastructure/adapters/in_memory_configuracion_adapter.dart';
 import 'infrastructure/adapters/in_memory_galeria_adapter.dart';
+import 'infrastructure/adapters/in_memory_pausa_adapter.dart';
 import 'infrastructure/adapters/in_memory_servicio_adapter.dart';
 import 'infrastructure/adapters/in_memory_turno_adapter.dart';
 import 'infrastructure/adapters/shared_preferences_config_adapter.dart';
+import 'infrastructure/adapters/shared_preferences_pausa_adapter.dart';
 import 'infrastructure/adapters/sqflite_bloqueo_adapter.dart';
 import 'infrastructure/adapters/sqflite_servicio_adapter.dart';
 import 'infrastructure/adapters/sqflite_turno_adapter.dart';
@@ -32,6 +35,7 @@ import 'infrastructure/remote/api_bloqueo_adapter.dart';
 import 'infrastructure/remote/api_client.dart';
 import 'infrastructure/remote/api_configuracion_adapter.dart';
 import 'infrastructure/remote/api_galeria_adapter.dart';
+import 'infrastructure/remote/api_pausa_adapter.dart';
 import 'infrastructure/remote/api_servicio_adapter.dart';
 import 'infrastructure/remote/api_turno_adapter.dart';
 import 'infrastructure/remote/auth_session.dart';
@@ -46,8 +50,10 @@ import 'application/use_cases/cerrar_sesion_admin.dart';
 import 'application/use_cases/configurar_agenda.dart';
 import 'application/use_cases/crear_barbero.dart';
 import 'application/use_cases/crear_bloqueo.dart';
+import 'application/use_cases/crear_pausa.dart';
 import 'application/use_cases/crear_servicio.dart';
 import 'application/use_cases/eliminar_bloqueo.dart';
+import 'application/use_cases/eliminar_pausa.dart';
 import 'application/use_cases/eliminar_foto_galeria.dart';
 import 'application/use_cases/iniciar_sesion_admin.dart';
 import 'application/use_cases/observar_sesion_admin.dart';
@@ -58,6 +64,7 @@ import 'application/use_cases/obtener_configuracion_agenda.dart';
 import 'application/use_cases/obtener_galeria.dart';
 import 'application/use_cases/obtener_historial_cliente.dart';
 import 'application/use_cases/obtener_horarios_disponibles.dart';
+import 'application/use_cases/obtener_pausas.dart';
 import 'application/use_cases/obtener_todos_barberos.dart';
 import 'application/use_cases/obtener_turnos_por_dia.dart';
 import 'application/use_cases/reordenar_galeria.dart';
@@ -72,6 +79,7 @@ import 'presentation/blocs/bloqueos_admin/bloqueos_admin_bloc.dart';
 import 'presentation/blocs/configuracion_agenda/configuracion_agenda_bloc.dart';
 import 'presentation/blocs/galeria/galeria_bloc.dart';
 import 'presentation/blocs/historial_cliente/historial_cliente_bloc.dart';
+import 'presentation/blocs/pausas_admin/pausas_admin_bloc.dart';
 import 'presentation/blocs/reserva/reserva_bloc.dart';
 import 'presentation/blocs/servicios_admin/servicios_admin_bloc.dart';
 
@@ -119,6 +127,10 @@ Future<void> _registerLocalAdapters() async {
 
   getIt.registerSingleton<BloqueoRepository>(SqfliteBloqueoAdapter(database));
 
+  getIt.registerSingleton<PausaRepository>(
+    SharedPreferencesPausaAdapter(sharedPreferences),
+  );
+
   getIt.registerSingleton<ConfiguracionRepository>(
     SharedPreferencesConfigAdapter(sharedPreferences),
   );
@@ -132,6 +144,7 @@ void _registerMemoryAdapters() {
   getIt.registerSingleton<TurnoRepository>(InMemoryTurnoAdapter());
   getIt.registerSingleton<ServicioRepository>(InMemoryServicioAdapter());
   getIt.registerSingleton<BloqueoRepository>(InMemoryBloqueoAdapter());
+  getIt.registerSingleton<PausaRepository>(InMemoryPausaAdapter());
   getIt.registerSingleton<ConfiguracionRepository>(
     InMemoryConfiguracionAdapter(),
   );
@@ -161,6 +174,9 @@ Future<void> _registerRemoteAdapters() async {
   );
   getIt.registerLazySingleton<BloqueoRepository>(
     () => ApiBloqueoAdapter(apiClient),
+  );
+  getIt.registerLazySingleton<PausaRepository>(
+    () => ApiPausaAdapter(apiClient),
   );
   getIt.registerLazySingleton<ConfiguracionRepository>(
     () => ApiConfiguracionAdapter(apiClient),
@@ -201,6 +217,7 @@ void _registerUseCases() {
       getIt<DisponibilidadHorariaService>(),
       getIt<BloqueoRepository>(),
       getIt<BarberoRepository>(),
+      getIt<PausaRepository>(),
     ),
   );
 
@@ -227,6 +244,7 @@ void _registerUseCases() {
       getIt<DisponibilidadHorariaService>(),
       getIt<BloqueoRepository>(),
       getIt<BarberoRepository>(),
+      getIt<PausaRepository>(),
     ),
   );
 
@@ -254,6 +272,18 @@ void _registerUseCases() {
   );
   getIt.registerLazySingleton<ObtenerBloqueosPorDiaUseCase>(
     () => ObtenerBloqueosPorDiaUseCase(getIt<BloqueoRepository>()),
+  );
+  getIt.registerLazySingleton<ObtenerPausasUseCase>(
+    () => ObtenerPausasUseCase(getIt<PausaRepository>()),
+  );
+  getIt.registerLazySingleton<CrearPausaUseCase>(
+    () => CrearPausaUseCase(
+      getIt<PausaRepository>(),
+      getIt<ConfiguracionRepository>(),
+    ),
+  );
+  getIt.registerLazySingleton<EliminarPausaUseCase>(
+    () => EliminarPausaUseCase(getIt<PausaRepository>()),
   );
   getIt.registerLazySingleton<ObtenerGaleriaUseCase>(
     () => ObtenerGaleriaUseCase(getIt<GaleriaRepository>()),
@@ -325,6 +355,15 @@ void _registerBlocs() {
 
   getIt.registerFactory<ConfiguracionAgendaBloc>(
     () => ConfiguracionAgendaBloc(getIt<ConfigurarAgendaUseCase>()),
+  );
+
+  getIt.registerFactory<PausasAdminBloc>(
+    () => PausasAdminBloc(
+      getIt<ObtenerPausasUseCase>(),
+      getIt<CrearPausaUseCase>(),
+      getIt<EliminarPausaUseCase>(),
+      getIt<ObtenerBarberosActivosUseCase>(),
+    ),
   );
 
   getIt.registerFactory<HistorialClienteBloc>(

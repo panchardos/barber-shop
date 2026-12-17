@@ -51,6 +51,15 @@ class BloqueoInvalidoException extends DomainException {
     : super("Bloqueo inválido: $message");
 }
 
+class PausaNotFoundException extends DomainException {
+  PausaNotFoundException(String id)
+    : super("No se encontró la pausa con el identificador: $id");
+}
+
+class PausaInvalidaException extends DomainException {
+  PausaInvalidaException(String message) : super("Pausa inválida: $message");
+}
+
 class RemoteFailureException extends DomainException {
   RemoteFailureException(String message)
     : super("Error de comunicación con el servidor: $message");

@@ -18,8 +18,6 @@ class ApiConfiguracionAdapter implements ConfiguracionRepository {
           'apertura': configuracion.apertura,
           'cierre': configuracion.cierre,
           'duracionBloqueMinutos': configuracion.duracionBloqueMinutos,
-          'pausaInicio': configuracion.pausaInicio,
-          'pausaFin': configuracion.pausaFin,
           'diasLaborales': (configuracion.diasLaborales.toList()..sort()),
         },
       );
@@ -42,8 +40,6 @@ class ApiConfiguracionAdapter implements ConfiguracionRepository {
         apertura: response['apertura'] as String,
         cierre: response['cierre'] as String,
         duracionBloqueMinutos: response['duracionBloqueMinutos'] as int,
-        pausaInicio: response['pausaInicio'] as String?,
-        pausaFin: response['pausaFin'] as String?,
         diasLaborales: _leerDias(response['diasLaborales']),
       );
     } on ApiClientException catch (error) {

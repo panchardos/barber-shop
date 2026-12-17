@@ -72,6 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Agenda'), findsOneWidget);
+    expect(find.text('Pausas'), findsOneWidget);
     expect(find.text('Servicios'), findsNothing);
     expect(find.text('Galería'), findsNothing);
     expect(find.text('Configuración'), findsNothing);

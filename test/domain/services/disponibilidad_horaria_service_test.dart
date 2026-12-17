@@ -1,5 +1,6 @@
 import 'package:barber_shop/domain/entities/cliente.dart';
 import 'package:barber_shop/domain/entities/configuracion_agenda.dart';
+import 'package:barber_shop/domain/entities/pausa.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
 import 'package:barber_shop/domain/exceptions/domain_exceptions.dart';
@@ -103,37 +104,275 @@ void main() {
     test('omite los turnos que caen dentro de la pausa', () {
       final horarios = service.calcularHorariosDisponibles(
         fechaYMD: fecha,
-        configuracion: const ConfiguracionAgenda(
-          apertura: '09:00',
-          cierre: '12:00',
-          duracionBloqueMinutos: 30,
-          pausaInicio: '10:00',
-          pausaFin: '11:00',
-        ),
+        configuracion: configuracion,
         servicio: servicio30,
         turnosDelDia: const [],
+        pausas: const [
+          Pausa(
+            id: 'PAU-1',
+            diasSemana: {2},
+            horaInicio: '10:00',
+            horaFin: '11:00',
+          ),
+        ],
         ahora: ahora,
       );
 
       expect(horarios, ['09:00', '09:30', '11:00', '11:30']);
     });
 
+    test('aplica varias pausas el mismo día', () {
+      final horarios = service.calcularHorariosDisponibles(
+        fechaYMD: fecha,
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [
+          Pausa(
+            id: 'PAU-1',
+            diasSemana: {2},
+            horaInicio: '10:00',
+            horaFin: '11:00',
+          ),
+          Pausa(
+            id: 'PAU-2',
+            diasSemana: {2},
+            horaInicio: '11:30',
+            horaFin: '12:00',
+          ),
+        ],
+        ahora: ahora,
+      );
+
+      expect(horarios, ['09:00', '09:30', '11:00']);
+    });
+
+    test('ignora pausas de otros días de la semana', () {
+      final horarios = service.calcularHorariosDisponibles(
+        fechaYMD: fecha,
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [
+          Pausa(
+            id: 'PAU-1',
+            diasSemana: {3},
+            horaInicio: '09:00',
+            horaFin: '12:00',
+          ),
+        ],
+        ahora: ahora,
+      );
+
+      expect(horarios, [
+        '09:00',
+        '09:30',
+        '10:00',
+        '10:30',
+        '11:00',
+        '11:30',
+      ]);
+    });
+
+    test('aplica la unión de pausa general y pausa del barbero', () {
+      const pausas = [
+        Pausa(
+          id: 'PAU-GENERAL',
+          diasSemana: {2},
+          horaInicio: '10:00',
+          horaFin: '10:30',
+        ),
+        Pausa(
+          id: 'PAU-BAR-2',
+          diasSemana: {2},
+          horaInicio: '11:00',
+          horaFin: '11:30',
+          barberoId: 'BAR-2',
+        ),
+      ];
+
+      final deBarbero1 = service.calcularHorariosDisponibles(
+        fechaYMD: fecha,
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: pausas,
+        barberoId: 'BAR-1',
+        ahora: ahora,
+      );
+      expect(deBarbero1, ['09:00', '09:30', '10:30', '11:00', '11:30']);
+
+      final deBarbero2 = service.calcularHorariosDisponibles(
+        fechaYMD: fecha,
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: pausas,
+        barberoId: 'BAR-2',
+        ahora: ahora,
+      );
+      expect(deBarbero2, ['09:00', '09:30', '10:30', '11:30']);
+    });
+
+    test('aplica una pausa de fecha específica solo a ese día', () {
+      const pausa = Pausa(
+        id: 'PAU-FECHA',
+        tipo: TipoPausa.fecha,
+        fechaInicio: '2030-01-16',
+        fechaFin: '2030-01-16',
+        horaInicio: '10:00',
+        horaFin: '11:00',
+      );
+
+      final otroMiercoles = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-23',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [pausa],
+        ahora: ahora,
+      );
+      expect(otroMiercoles, [
+        '09:00',
+        '09:30',
+        '10:00',
+        '10:30',
+        '11:00',
+        '11:30',
+      ]);
+
+      final miercolesPausado = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-16',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [pausa],
+        ahora: ahora,
+      );
+      expect(miercolesPausado, ['09:00', '09:30', '11:00', '11:30']);
+    });
+
+    test('aplica una pausa de rango de fechas inclusive', () {
+      const pausa = Pausa(
+        id: 'PAU-RANGO',
+        tipo: TipoPausa.rango,
+        fechaInicio: '2030-01-16',
+        fechaFin: '2030-01-18',
+        horaInicio: '10:00',
+        horaFin: '11:00',
+      );
+
+      final antes = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-15',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [pausa],
+        ahora: ahora,
+      );
+      expect(antes, contains('10:00'));
+
+      for (final fechaRango in ['2030-01-16', '2030-01-17', '2030-01-18']) {
+        final horarios = service.calcularHorariosDisponibles(
+          fechaYMD: fechaRango,
+          configuracion: configuracion,
+          servicio: servicio30,
+          turnosDelDia: const [],
+          pausas: const [pausa],
+          ahora: ahora,
+        );
+        expect(horarios, isNot(contains('10:00')));
+        expect(horarios, contains('11:00'));
+      }
+
+      final despues = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-19',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [pausa],
+        ahora: ahora,
+      );
+      expect(despues, contains('10:00'));
+    });
+
+    test('una pausa de todo el día bloquea el día completo', () {
+      const general = Pausa(
+        id: 'PAU-TODO-DIA',
+        tipo: TipoPausa.fecha,
+        fechaInicio: '2030-01-16',
+        fechaFin: '2030-01-16',
+        todoElDia: true,
+      );
+
+      final bloqueado = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-16',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [general],
+        ahora: ahora,
+      );
+      expect(bloqueado, isEmpty);
+
+      final otroDia = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-17',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [general],
+        ahora: ahora,
+      );
+      expect(otroDia, isNotEmpty);
+
+      const porBarbero = Pausa(
+        id: 'PAU-BAR-2-TODO-DIA',
+        tipo: TipoPausa.fecha,
+        fechaInicio: '2030-01-16',
+        fechaFin: '2030-01-16',
+        todoElDia: true,
+        barberoId: 'BAR-2',
+      );
+      final barbero2 = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-16',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [porBarbero],
+        barberoId: 'BAR-2',
+        ahora: ahora,
+      );
+      expect(barbero2, isEmpty);
+      final barbero1 = service.calcularHorariosDisponibles(
+        fechaYMD: '2030-01-16',
+        configuracion: configuracion,
+        servicio: servicio30,
+        turnosDelDia: const [],
+        pausas: const [porBarbero],
+        barberoId: 'BAR-1',
+        ahora: ahora,
+      );
+      expect(barbero1, isNotEmpty);
+    });
+
     test('rechaza una pausa fuera del horario de atención', () {
       expect(
         () => service.calcularHorariosDisponibles(
           fechaYMD: fecha,
-          configuracion: const ConfiguracionAgenda(
-            apertura: '09:00',
-            cierre: '12:00',
-            duracionBloqueMinutos: 30,
-            pausaInicio: '08:00',
-            pausaFin: '10:00',
-          ),
+          configuracion: configuracion,
           servicio: servicio30,
           turnosDelDia: const [],
+          pausas: const [
+            Pausa(
+              id: 'PAU-1',
+              diasSemana: {2},
+              horaInicio: '08:00',
+              horaFin: '10:00',
+            ),
+          ],
           ahora: ahora,
         ),
-        throwsA(isA<ConfiguracionInvalidaException>()),
+        throwsA(isA<PausaInvalidaException>()),
       );
     });
 

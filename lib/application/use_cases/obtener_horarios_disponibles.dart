@@ -1,10 +1,12 @@
 import '../../domain/entities/bloqueo.dart';
 import '../../domain/entities/configuracion_agenda.dart';
+import '../../domain/entities/pausa.dart';
 import '../../domain/entities/servicio.dart';
 import '../../domain/entities/turno.dart';
 import '../../domain/ports/barbero_repository.dart';
 import '../../domain/ports/bloqueo_repository.dart';
 import '../../domain/ports/configuracion_repository.dart';
+import '../../domain/ports/pausa_repository.dart';
 import '../../domain/ports/turno_repository.dart';
 import '../../domain/services/disponibilidad_horaria_service.dart';
 
@@ -14,6 +16,7 @@ class ObtenerHorariosDisponiblesUseCase {
   final DisponibilidadHorariaService _disponibilidadService;
   final BloqueoRepository? _bloqueoRepository;
   final BarberoRepository? _barberoRepository;
+  final PausaRepository? _pausaRepository;
 
   ObtenerHorariosDisponiblesUseCase(
     this._turnoRepository,
@@ -21,6 +24,7 @@ class ObtenerHorariosDisponiblesUseCase {
     this._disponibilidadService, [
     this._bloqueoRepository,
     this._barberoRepository,
+    this._pausaRepository,
   ]);
 
   Future<List<String>> execute({
@@ -37,6 +41,7 @@ class ObtenerHorariosDisponiblesUseCase {
     final ocupados = await _turnoRepository.findOcupadosByDate(fechaYMD);
     final bloqueos =
         await _bloqueoRepository?.findByDate(fechaYMD) ?? const [];
+    final pausas = await _pausaRepository?.findAll() ?? const <Pausa>[];
 
     final barberoRepository = _barberoRepository;
     if (barberoRepository == null) {
@@ -46,6 +51,7 @@ class ObtenerHorariosDisponiblesUseCase {
         servicio: servicio,
         turnosDelDia: ocupados,
         bloqueos: bloqueos,
+        pausas: pausas,
         ahora: ahora,
       );
     }
@@ -62,6 +68,7 @@ class ObtenerHorariosDisponiblesUseCase {
         servicio: servicio,
         ocupados: ocupados,
         bloqueos: bloqueos,
+        pausas: pausas,
         ahora: ahora,
       );
     }
@@ -78,6 +85,7 @@ class ObtenerHorariosDisponiblesUseCase {
           servicio: servicio,
           ocupados: ocupados,
           bloqueos: bloqueos,
+          pausas: pausas,
           ahora: ahora,
         ),
       );
@@ -94,6 +102,7 @@ class ObtenerHorariosDisponiblesUseCase {
     required Servicio servicio,
     required List<Turno> ocupados,
     required List<Bloqueo> bloqueos,
+    required List<Pausa> pausas,
     DateTime? ahora,
   }) {
     final turnosDelBarbero = ocupados
@@ -107,6 +116,8 @@ class ObtenerHorariosDisponiblesUseCase {
       servicio: servicio,
       turnosDelDia: turnosDelBarbero,
       bloqueos: bloqueos,
+      pausas: pausas,
+      barberoId: barberoId,
       ahora: ahora,
     );
   }

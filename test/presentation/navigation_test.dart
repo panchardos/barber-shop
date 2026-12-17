@@ -9,6 +9,7 @@ import 'package:barber_shop/presentation/pages/bloqueos_admin_page.dart';
 import 'package:barber_shop/presentation/pages/configuracion_agenda_page.dart';
 import 'package:barber_shop/presentation/pages/galeria_admin_page.dart';
 import 'package:barber_shop/presentation/pages/historial_cliente_page.dart';
+import 'package:barber_shop/presentation/pages/pausas_admin_page.dart';
 import 'package:barber_shop/presentation/pages/reserva_cliente_page.dart';
 import 'package:barber_shop/presentation/pages/servicios_admin_page.dart';
 import 'package:barber_shop/presentation/theme/app_theme.dart';
@@ -48,6 +49,9 @@ void main() {
             soloAdmin: true,
             child: ConfiguracionAgendaPage(),
           ),
+          AppRoutes.adminPausas: (_) => const AdminGate(
+            child: PausasAdminPage(),
+          ),
           AppRoutes.adminHistorial: (_) => const AdminGate(
             soloAdmin: true,
             child: HistorialClientePage(),
@@ -74,6 +78,22 @@ void main() {
 
     expect(find.text('Panel Control'), findsOneWidget);
     expect(find.text('AGENDA DE TURNOS'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el menú del admin navega a pausas', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Panel administrador'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pausas'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PAUSAS'), findsOneWidget);
+    expect(find.text('AGREGAR PAUSA'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -132,6 +152,14 @@ void main() {
     await tester.tap(find.byTooltip('Panel administrador'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -300),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Volver al sitio'));
     await tester.pumpAndSettle();

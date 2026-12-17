@@ -27,7 +27,7 @@ class ServerDatabase {
     final database = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 7,
+        version: 9,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seed(db);
@@ -53,6 +53,12 @@ class ServerDatabase {
           }
           if (oldVersion < 7) {
             await _migrateToV7(db);
+          }
+          if (oldVersion < 8) {
+            await _migrateToV8(db);
+          }
+          if (oldVersion < 9) {
+            await _migrateToV9(db);
           }
         },
       ),
@@ -129,6 +135,97 @@ class ServerDatabase {
     await _createBarbersTable(db);
     await _createGaleriaTable(db);
     await _createGaleriaImportsTable(db);
+    await _createPausasTable(db);
+  }
+
+  static Future<void> _migrateToV8(DatabaseExecutor db) async {
+    await _createPausasTableV8(db);
+
+    final configs = await db.query('config', where: 'id = 1', limit: 1);
+    if (configs.isEmpty) return;
+
+    final pausaInicio = configs.first['pausa_inicio'] as String?;
+    final pausaFin = configs.first['pausa_fin'] as String?;
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    if (pausaInicio != null &&
+        pausaInicio.trim().isNotEmpty &&
+        pausaFin != null &&
+        pausaFin.trim().isNotEmpty) {
+      await db.insert('pausas', {
+        'id': 'PAU-MIGRADA',
+        'dias_semana': '1,2,3,4,5,6,7',
+        'hora_inicio': pausaInicio,
+        'hora_fin': pausaFin,
+        'barbero_id': null,
+        'created_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+
+    await db.update(
+      'config',
+      {'pausa_inicio': null, 'pausa_fin': null, 'updated_at': now},
+      where: 'id = 1',
+    );
+  }
+
+  static Future<void> _createPausasTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE pausas (
+        id TEXT PRIMARY KEY,
+        tipo TEXT NOT NULL DEFAULT 'semanal',
+        dias_semana TEXT,
+        fecha_inicio TEXT,
+        fecha_fin TEXT,
+        todo_el_dia INTEGER NOT NULL DEFAULT 0,
+        hora_inicio TEXT,
+        hora_fin TEXT,
+        barbero_id TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> _createPausasTableV8(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE pausas (
+        id TEXT PRIMARY KEY,
+        dias_semana TEXT NOT NULL,
+        hora_inicio TEXT NOT NULL,
+        hora_fin TEXT NOT NULL,
+        barbero_id TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> _migrateToV9(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE pausas_v9 (
+        id TEXT PRIMARY KEY,
+        tipo TEXT NOT NULL DEFAULT 'semanal',
+        dias_semana TEXT,
+        fecha_inicio TEXT,
+        fecha_fin TEXT,
+        todo_el_dia INTEGER NOT NULL DEFAULT 0,
+        hora_inicio TEXT,
+        hora_fin TEXT,
+        barbero_id TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO pausas_v9 (
+        id, tipo, dias_semana, fecha_inicio, fecha_fin, todo_el_dia,
+        hora_inicio, hora_fin, barbero_id, created_at
+      )
+      SELECT
+        id, 'semanal', dias_semana, NULL, NULL, 0,
+        hora_inicio, hora_fin, barbero_id, created_at
+      FROM pausas
+    ''');
+    await db.execute('DROP TABLE pausas');
+    await db.execute('ALTER TABLE pausas_v9 RENAME TO pausas');
   }
 
   static Future<void> _migrateToV7(DatabaseExecutor db) async {
@@ -312,8 +409,6 @@ class ServerDatabase {
     required String apertura,
     required String cierre,
     required int duracionBloqueMinutos,
-    String? pausaInicio,
-    String? pausaFin,
     required List<int> diasLaborales,
   }) async {
     final dias = (diasLaborales.toList()..sort()).join(',');
@@ -321,8 +416,8 @@ class ServerDatabase {
       'apertura': apertura,
       'cierre': cierre,
       'duracion_bloque_minutos': duracionBloqueMinutos,
-      'pausa_inicio': pausaInicio,
-      'pausa_fin': pausaFin,
+      'pausa_inicio': null,
+      'pausa_fin': null,
       'dias_laborales': dias,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, where: 'id = 1');
@@ -333,8 +428,8 @@ class ServerDatabase {
         'apertura': apertura,
         'cierre': cierre,
         'duracion_bloque_minutos': duracionBloqueMinutos,
-        'pausa_inicio': pausaInicio,
-        'pausa_fin': pausaFin,
+        'pausa_inicio': null,
+        'pausa_fin': null,
         'dias_laborales': dias,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -556,6 +651,57 @@ class ServerDatabase {
     return count > 0;
   }
 
+  Future<List<Map<String, dynamic>>> listPausas() {
+    return _db.query(
+      'pausas',
+      orderBy: "COALESCE(hora_inicio, '') ASC, created_at ASC",
+    );
+  }
+
+  Future<Map<String, dynamic>?> findPausa(String id) async {
+    final rows = await _db.query(
+      'pausas',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> insertPausa({
+    required String id,
+    required String tipo,
+    String? diasSemana,
+    String? fechaInicio,
+    String? fechaFin,
+    required bool todoElDia,
+    String? horaInicio,
+    String? horaFin,
+    String? barberoId,
+  }) async {
+    await _db.insert('pausas', {
+      'id': id,
+      'tipo': tipo,
+      'dias_semana': diasSemana,
+      'fecha_inicio': fechaInicio,
+      'fecha_fin': fechaFin,
+      'todo_el_dia': todoElDia ? 1 : 0,
+      'hora_inicio': horaInicio,
+      'hora_fin': horaFin,
+      'barbero_id': barberoId,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  Future<bool> deletePausa(String id) async {
+    final count = await _db.delete(
+      'pausas',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return count > 0;
+  }
+
   Future<List<Map<String, dynamic>>> listGalleryPhotos() {
     return _db.query(
       'gallery_photos',
@@ -666,6 +812,7 @@ class ServerDatabase {
     await _db.transaction((txn) async {
       await txn.delete('appointments');
       await txn.delete('bloqueos');
+      await txn.delete('pausas');
       await txn.delete('gallery_photos');
       await txn.delete('services');
       await txn.delete('config');

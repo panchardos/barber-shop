@@ -1,5 +1,6 @@
 import '../entities/bloqueo.dart';
 import '../entities/configuracion_agenda.dart';
+import '../entities/pausa.dart';
 import '../entities/servicio.dart';
 import '../entities/turno.dart';
 import '../exceptions/domain_exceptions.dart';
@@ -13,6 +14,8 @@ class DisponibilidadHorariaService {
     required Servicio servicio,
     required List<Turno> turnosDelDia,
     List<Bloqueo> bloqueos = const [],
+    List<Pausa> pausas = const [],
+    String? barberoId,
     DateTime? ahora,
   }) {
     final apertura = _parseHora(configuracion.apertura);
@@ -49,7 +52,17 @@ class DisponibilidadHorariaService {
       return const [];
     }
 
-    final pausa = _resolverPausa(configuracion, apertura, cierre);
+    final pausasAplicables = _resolverPausas(
+      pausas,
+      fechaYMD: fechaYMD,
+      weekday: fecha.weekday,
+      barberoId: barberoId,
+      apertura: apertura,
+      cierre: cierre,
+    );
+    if (pausasAplicables == null) {
+      return const [];
+    }
 
     final bloqueosDelDia = bloqueos
         .where((bloqueo) => bloqueo.fechaYMD == fechaYMD)
@@ -67,10 +80,7 @@ class DisponibilidadHorariaService {
 
     final esHoy = fechaYMD == fechaActual;
     final minutosActuales = momentoActual.hour * 60 + momentoActual.minute;
-    final rangosOcupados = <_Rango>[];
-    if (pausa != null) {
-      rangosOcupados.add(pausa);
-    }
+    final rangosOcupados = <_Rango>[...pausasAplicables];
 
     for (final bloqueo in bloqueosDelDia) {
       if (bloqueo.todoElDia) continue;
@@ -123,6 +133,8 @@ class DisponibilidadHorariaService {
     required Servicio servicio,
     required List<Turno> turnosDelDia,
     List<Bloqueo> bloqueos = const [],
+    List<Pausa> pausas = const [],
+    String? barberoId,
     DateTime? ahora,
   }) {
     final horarios = calcularHorariosDisponibles(
@@ -131,41 +143,55 @@ class DisponibilidadHorariaService {
       servicio: servicio,
       turnosDelDia: turnosDelDia,
       bloqueos: bloqueos,
+      pausas: pausas,
+      barberoId: barberoId,
       ahora: ahora,
     );
     return horarios.contains(hora);
   }
 
-  _Rango? _resolverPausa(
-    ConfiguracionAgenda configuracion,
-    int apertura,
-    int cierre,
-  ) {
-    final inicioConfig = configuracion.pausaInicio;
-    final finConfig = configuracion.pausaFin;
-    if (inicioConfig == null && finConfig == null) {
-      return null;
+  List<_Rango>? _resolverPausas(
+    List<Pausa> pausas, {
+    required String fechaYMD,
+    required int weekday,
+    required String? barberoId,
+    required int apertura,
+    required int cierre,
+  }) {
+    final rangos = <_Rango>[];
+    for (final pausa in pausas) {
+      if (!pausa.aplicaA(
+        fechaYMD: fechaYMD,
+        weekday: weekday,
+        barberoId: barberoId,
+      )) {
+        continue;
+      }
+      if (pausa.todoElDia) {
+        return null;
+      }
+      final inicio = pausa.horaInicio == null
+          ? null
+          : _parseHora(pausa.horaInicio!);
+      final fin = pausa.horaFin == null ? null : _parseHora(pausa.horaFin!);
+      if (inicio == null || fin == null) {
+        throw PausaInvalidaException(
+          'La pausa ${pausa.id} debe tener horas válidas en formato HH:MM.',
+        );
+      }
+      if (inicio >= fin) {
+        throw PausaInvalidaException(
+          'La pausa ${pausa.id} debe comenzar antes de terminar.',
+        );
+      }
+      if (inicio < apertura || fin > cierre) {
+        throw PausaInvalidaException(
+          'La pausa ${pausa.id} debe estar dentro del horario de atención.',
+        );
+      }
+      rangos.add(_Rango(inicio, fin));
     }
-
-    final inicio = inicioConfig == null ? null : _parseHora(inicioConfig);
-    final fin = finConfig == null ? null : _parseHora(finConfig);
-    if (inicio == null || fin == null) {
-      throw ConfiguracionInvalidaException(
-        'La pausa debe tener horas válidas en formato HH:MM.',
-      );
-    }
-    if (inicio >= fin) {
-      throw ConfiguracionInvalidaException(
-        'La pausa debe comenzar antes de terminar.',
-      );
-    }
-    if (inicio < apertura || fin > cierre) {
-      throw ConfiguracionInvalidaException(
-        'La pausa debe estar dentro del horario de atención.',
-      );
-    }
-
-    return _Rango(inicio, fin);
+    return rangos;
   }
 
   int? _parseHora(String hora) {

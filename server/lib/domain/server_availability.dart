@@ -7,6 +7,8 @@ class ServerAvailability {
     required Map<String, dynamic> service,
     required List<Map<String, dynamic>> occupied,
     List<Map<String, dynamic>> bloqueos = const [],
+    List<Map<String, dynamic>> pausas = const [],
+    String? barberoId,
     DateTime? now,
   }) {
     final apertura = _parseHora(config['apertura'] as String?);
@@ -33,8 +35,6 @@ class ServerAvailability {
       );
     }
 
-    final pausaInicioRaw = config['pausa_inicio'] as String?;
-    final pausaFinRaw = config['pausa_fin'] as String?;
     final fecha = DateTime.tryParse(fechaYMD);
     if (fecha == null) {
       throw const FormatException('La fecha debe tener formato YYYY-MM-DD.');
@@ -44,17 +44,13 @@ class ServerAvailability {
       return const [];
     }
 
-    final pausa = _resolverPausa(
-      apertura: apertura,
-      cierre: cierre,
-      pausaInicioRaw: pausaInicioRaw,
-      pausaFinRaw: pausaFinRaw,
-    );
-
-    final momento = now ?? DateTime.now();
-    final fechaActual = _fechaYMD(momento);
-    if (fechaYMD.compareTo(fechaActual) < 0) {
-      return const [];
+    final rangosOcupados = <_Rango>[];
+    for (final pausa in pausas) {
+      if (!_pausaAplica(pausa, fechaYMD, fecha.weekday, barberoId)) continue;
+      if ((pausa['todo_el_dia'] as int? ?? 0) == 1) {
+        return const [];
+      }
+      rangosOcupados.add(_resolverPausa(pausa, apertura, cierre));
     }
 
     if (bloqueos.any(
@@ -63,12 +59,14 @@ class ServerAvailability {
       return const [];
     }
 
+    final momento = now ?? DateTime.now();
+    final fechaActual = _fechaYMD(momento);
+    if (fechaYMD.compareTo(fechaActual) < 0) {
+      return const [];
+    }
+
     final esHoy = fechaYMD == fechaActual;
     final minutosActuales = (momento.hour * 60) + momento.minute;
-    final rangosOcupados = <_Rango>[];
-    if (pausa != null) {
-      rangosOcupados.add(pausa);
-    }
 
     for (final turno in occupied) {
       final inicio = _parseHora(turno['hora'] as String?);
@@ -121,6 +119,8 @@ class ServerAvailability {
     required Map<String, dynamic> service,
     required List<Map<String, dynamic>> occupied,
     List<Map<String, dynamic>> bloqueos = const [],
+    List<Map<String, dynamic>> pausas = const [],
+    String? barberoId,
     DateTime? now,
   }) {
     return availableSlots(
@@ -129,6 +129,8 @@ class ServerAvailability {
       service: service,
       occupied: occupied,
       bloqueos: bloqueos,
+      pausas: pausas,
+      barberoId: barberoId,
       now: now,
     ).contains(hora);
   }
@@ -137,8 +139,6 @@ class ServerAvailability {
     required String apertura,
     required String cierre,
     required int duracionBloqueMinutos,
-    String? pausaInicio,
-    String? pausaFin,
     List<int>? diasLaborales,
   }) {
     final inicio = _parseHora(apertura);
@@ -154,12 +154,6 @@ class ServerAvailability {
         'La duración de bloque debe ser mayor a cero.',
       );
     }
-    _resolverPausa(
-      apertura: inicio,
-      cierre: fin,
-      pausaInicioRaw: pausaInicio,
-      pausaFinRaw: pausaFin,
-    );
 
     final dias = diasLaborales ?? const [1, 2, 3, 4, 5, 6, 7];
     if (dias.isEmpty || dias.any((dia) => dia < 1 || dia > 7)) {
@@ -167,6 +161,23 @@ class ServerAvailability {
         'Seleccioná al menos un día de atención válido.',
       );
     }
+  }
+
+  static void validatePausa({
+    required String apertura,
+    required String cierre,
+    required String horaInicio,
+    required String horaFin,
+  }) {
+    final aperturaMin = _parseHora(apertura);
+    final cierreMin = _parseHora(cierre);
+    if (aperturaMin == null || cierreMin == null || aperturaMin >= cierreMin) {
+      throw const FormatException('La configuración horaria es inválida.');
+    }
+    _resolverPausa({
+      'hora_inicio': horaInicio,
+      'hora_fin': horaFin,
+    }, aperturaMin, cierreMin);
   }
 
   static List<int> _parseDias(String? value) {
@@ -184,18 +195,52 @@ class ServerAvailability {
     return dias.isEmpty ? const [1, 2, 3, 4, 5, 6, 7] : dias;
   }
 
-  static _Rango? _resolverPausa({
-    required int apertura,
-    required int cierre,
-    required String? pausaInicioRaw,
-    required String? pausaFinRaw,
-  }) {
-    if (pausaInicioRaw == null && pausaFinRaw == null) {
-      return null;
+  static Set<int> _parseDiasPausa(String? value) {
+    if (value == null || value.trim().isEmpty) return const {};
+    return value
+        .split(',')
+        .map((dia) => int.tryParse(dia.trim()))
+        .whereType<int>()
+        .where((dia) => dia >= 1 && dia <= 7)
+        .toSet();
+  }
+
+  static bool _pausaAplica(
+    Map<String, dynamic> pausa,
+    String fechaYMD,
+    int weekday,
+    String? barberoId,
+  ) {
+    final pausaBarbero = pausa['barbero_id'] as String?;
+    if (pausaBarbero != null &&
+        (barberoId == null || pausaBarbero != barberoId)) {
+      return false;
     }
 
-    final inicio = pausaInicioRaw == null ? null : _parseHora(pausaInicioRaw);
-    final fin = pausaFinRaw == null ? null : _parseHora(pausaFinRaw);
+    final tipo = pausa['tipo'] as String? ?? 'semanal';
+    switch (tipo) {
+      case 'fecha':
+        return pausa['fecha_inicio'] == fechaYMD;
+      case 'rango':
+        final inicio = pausa['fecha_inicio'] as String?;
+        final fin = pausa['fecha_fin'] as String?;
+        if (inicio == null || fin == null) return false;
+        return inicio.compareTo(fechaYMD) <= 0 &&
+            fechaYMD.compareTo(fin) <= 0;
+      case 'semanal':
+      default:
+        final dias = _parseDiasPausa(pausa['dias_semana'] as String?);
+        return dias.contains(weekday);
+    }
+  }
+
+  static _Rango _resolverPausa(
+    Map<String, dynamic> pausa,
+    int apertura,
+    int cierre,
+  ) {
+    final inicio = _parseHora(pausa['hora_inicio'] as String?);
+    final fin = _parseHora(pausa['hora_fin'] as String?);
     if (inicio == null || fin == null) {
       throw const FormatException(
         'La pausa debe tener horas válidas en formato HH:MM.',

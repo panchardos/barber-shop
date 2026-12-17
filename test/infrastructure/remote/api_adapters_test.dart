@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:barber_shop/domain/entities/cliente.dart';
+import 'package:barber_shop/domain/entities/pausa.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
 import 'package:barber_shop/domain/entities/sesion_usuario.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
@@ -12,6 +13,7 @@ import 'package:barber_shop/infrastructure/remote/api_bloqueo_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_client.dart';
 import 'package:barber_shop/infrastructure/remote/api_configuracion_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_galeria_adapter.dart';
+import 'package:barber_shop/infrastructure/remote/api_pausa_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_servicio_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/api_turno_adapter.dart';
 import 'package:barber_shop/infrastructure/remote/auth_session.dart';
@@ -695,8 +697,7 @@ void main() {
             'apertura': '09:00',
             'cierre': '20:00',
             'duracionBloqueMinutos': 30,
-            'pausaInicio': '13:00',
-            'pausaFin': '14:00',
+            'diasLaborales': [1, 2, 3, 4, 5],
           }),
           200,
           headers: {'content-type': 'application/json'},
@@ -712,8 +713,109 @@ void main() {
 
       expect(servicios.single.nombre, 'Corte');
       expect(config.apertura, '09:00');
-      expect(config.pausaInicio, '13:00');
-      expect(config.pausaFin, '14:00');
+      expect(config.diasLaborales, {1, 2, 3, 4, 5});
+      api.close();
+    });
+
+    test('parsea y envía pausas', () async {
+      final mock = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/pausas') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'PAU-1',
+                'tipo': 'semanal',
+                'diasSemana': [1, 2, 3, 4, 5],
+                'fechaInicio': null,
+                'fechaFin': null,
+                'todoElDia': false,
+                'horaInicio': '13:00',
+                'horaFin': '14:00',
+                'barberoId': null,
+              },
+              {
+                'id': 'PAU-2',
+                'tipo': 'fecha',
+                'diasSemana': <int>[],
+                'fechaInicio': '2030-01-16',
+                'fechaFin': '2030-01-16',
+                'todoElDia': true,
+                'horaInicio': null,
+                'horaFin': null,
+                'barberoId': 'BAR-2',
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'POST' && request.url.path == '/api/pausas') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['id'], 'PAU-3');
+          expect(body['tipo'], 'semanal');
+          expect(body['diasSemana'], [2, 4]);
+          expect(body['todoElDia'], isFalse);
+          expect(body['horaInicio'], '15:00');
+          expect(body['horaFin'], '16:00');
+          expect(body['barberoId'], 'BAR-1');
+          return http.Response(
+            jsonEncode(body),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'DELETE' &&
+            request.url.path == '/api/pausas/PAU-3') {
+          return http.Response(
+            jsonEncode({'ok': true}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'DELETE' &&
+            request.url.path == '/api/pausas/PAU-404') {
+          return http.Response(
+            jsonEncode({'error': 'Pausa no encontrada.'}),
+            404,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final api = ApiClient(
+        baseUrl: Uri.parse('http://demo.test'),
+        session: session,
+        client: mock,
+      );
+      final adapter = ApiPausaAdapter(api);
+
+      final pausas = await adapter.findAll();
+      expect(pausas, hasLength(2));
+      expect(pausas.first.diasSemana, {1, 2, 3, 4, 5});
+      expect(pausas.first.esGeneral, isTrue);
+      expect(pausas.first.tipo, TipoPausa.semanal);
+      expect(pausas.first.todoElDia, isFalse);
+      expect(pausas.last.barberoId, 'BAR-2');
+      expect(pausas.last.tipo, TipoPausa.fecha);
+      expect(pausas.last.fechaInicio, '2030-01-16');
+      expect(pausas.last.todoElDia, isTrue);
+      expect(pausas.last.horaInicio, isNull);
+
+      await adapter.save(
+        const Pausa(
+          id: 'PAU-3',
+          diasSemana: {4, 2},
+          horaInicio: '15:00',
+          horaFin: '16:00',
+          barberoId: 'BAR-1',
+        ),
+      );
+
+      await adapter.delete('PAU-3');
+      await expectLater(
+        adapter.delete('PAU-404'),
+        throwsA(isA<PausaNotFoundException>()),
+      );
       api.close();
     });
   });

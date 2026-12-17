@@ -51,8 +51,6 @@ class ConfiguracionAgendaBloc
         apertura: event.apertura,
         cierre: event.cierre,
         duracionBloque: event.duracionBloque,
-        pausaInicio: event.pausaInicio,
-        pausaFin: event.pausaFin,
         diasLaborales: event.diasLaborales,
       );
       final configuracion = await _configurarAgenda.obtenerHorario();

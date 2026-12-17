@@ -1,6 +1,7 @@
 import 'package:barber_shop/domain/entities/bloqueo.dart';
 import 'package:barber_shop/domain/entities/cliente.dart';
 import 'package:barber_shop/domain/entities/estado_turno.dart';
+import 'package:barber_shop/domain/entities/pausa.dart';
 import 'package:barber_shop/domain/entities/servicio.dart';
 import 'package:barber_shop/domain/entities/turno.dart';
 
@@ -33,6 +34,22 @@ Bloqueo crearBloqueo({
     horaInicio: todoElDia ? null : horaInicio,
     horaFin: todoElDia ? null : horaFin,
     motivo: motivo,
+  );
+}
+
+Pausa crearPausa({
+  String id = 'PAU-1',
+  Set<int> diasSemana = const {1, 2, 3, 4, 5, 6, 7},
+  String horaInicio = '13:00',
+  String horaFin = '14:00',
+  String? barberoId,
+}) {
+  return Pausa(
+    id: id,
+    diasSemana: diasSemana,
+    horaInicio: horaInicio,
+    horaFin: horaFin,
+    barberoId: barberoId,
   );
 }
 

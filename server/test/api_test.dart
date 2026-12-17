@@ -606,8 +606,6 @@ void main() {
       'apertura': '10:00',
       'cierre': '18:00',
       'duracionBloqueMinutos': 45,
-      'pausaInicio': '13:00',
-      'pausaFin': '14:00',
       'diasLaborales': [1, 2, 3, 4, 5],
     }, token: token);
     expect(updated.statusCode, 200);
@@ -616,9 +614,306 @@ void main() {
     final json = jsonDecode(config.body) as Map<String, dynamic>;
     expect(json['apertura'], '10:00');
     expect(json['duracionBloqueMinutos'], 45);
-    expect(json['pausaInicio'], '13:00');
-    expect(json['pausaFin'], '14:00');
     expect(json['diasLaborales'], [1, 2, 3, 4, 5]);
+    expect(json.containsKey('pausaInicio'), isFalse);
+    expect(json.containsKey('pausaFin'), isFalse);
+  });
+
+  test('pausas: crear generales y por barbero, aplicar y eliminar', () async {
+    final token = await login();
+    final barbero2 = await crearBarbero(token: token);
+    final barbero2Id = barbero2['id'] as String;
+    final barberToken = await loginBarbero('barbero2', 'clave-barbero');
+
+    final sinToken = await post('/api/pausas', {
+      'diasSemana': [1, 2, 3, 4, 5],
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+    });
+    expect(sinToken.statusCode, 401);
+
+    final invalidaDias = await post('/api/pausas', {
+      'diasSemana': <int>[],
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+    }, token: token);
+    expect(invalidaDias.statusCode, 400);
+
+    final invalidaHorario = await post('/api/pausas', {
+      'diasSemana': [1, 2, 3, 4, 5],
+      'horaInicio': '08:00',
+      'horaFin': '10:00',
+    }, token: token);
+    expect(invalidaHorario.statusCode, 400);
+
+    final barberoInexistente = await post('/api/pausas', {
+      'diasSemana': [1, 2, 3, 4, 5],
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+      'barberoId': 'BAR-INEZISTENTE',
+    }, token: token);
+    expect(barberoInexistente.statusCode, 404);
+
+    final general = await post('/api/pausas', {
+      'id': 'PAU-GENERAL',
+      'diasSemana': [1, 2, 3, 4, 5, 6, 7],
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+    }, token: token);
+    expect(general.statusCode, 201);
+    final generalJson = jsonDecode(general.body) as Map<String, dynamic>;
+    expect(generalJson['id'], 'PAU-GENERAL');
+    expect(generalJson['diasSemana'], [1, 2, 3, 4, 5, 6, 7]);
+    expect(generalJson['barberoId'], isNull);
+
+    final individual = await post('/api/pausas', {
+      'id': 'PAU-BAR-2',
+      'diasSemana': [1, 2, 3, 4, 5, 6, 7],
+      'horaInicio': '11:00',
+      'horaFin': '12:00',
+      'barberoId': barbero2Id,
+    }, token: token);
+    expect(individual.statusCode, 201);
+
+    final listado = await get('/api/pausas');
+    expect(listado.statusCode, 200);
+    final listadoJson = jsonDecode(listado.body) as List<dynamic>;
+    expect(listadoJson, hasLength(2));
+
+    final fecha = '2030-02-11';
+    Map<String, dynamic> turnoBody(String id, String hora) => {
+      'id': id,
+      'clienteNombre': 'Cliente $id',
+      'clienteTelefono': '2611234567',
+      'servicioId': '1',
+      'fechaYMD': fecha,
+      'hora': hora,
+    };
+
+    final bloqueadoGeneral = await post(
+      '/api/appointments',
+      turnoBody('TRN-PAUSA-1', '10:00'),
+    );
+    expect(bloqueadoGeneral.statusCode, 409);
+
+    final bloqueadoBarbero2 = await post('/api/appointments', {
+      ...turnoBody('TRN-PAUSA-2', '11:00'),
+      'barberoId': barbero2Id,
+    });
+    expect(bloqueadoBarbero2.statusCode, 409);
+
+    final libreBarbero1 = await post('/api/appointments', {
+      ...turnoBody('TRN-PAUSA-3', '11:00'),
+      'barberoId': 'BAR-1',
+    });
+    expect(libreBarbero1.statusCode, 201);
+
+    final cualquiera = await post(
+      '/api/appointments',
+      turnoBody('TRN-PAUSA-4', '11:30'),
+    );
+    expect(cualquiera.statusCode, 201);
+    final cualquieraJson = jsonDecode(cualquiera.body) as Map<String, dynamic>;
+    expect(cualquieraJson['barberoId'], 'BAR-1');
+
+    final crearPausaSinAdmin = await post('/api/pausas', {
+      'diasSemana': [1],
+      'horaInicio': '12:00',
+      'horaFin': '13:00',
+    }, token: barberToken);
+    expect(crearPausaSinAdmin.statusCode, 403);
+
+    final barberoCreaParaOtro = await post('/api/pausas', {
+      'diasSemana': [1],
+      'horaInicio': '12:00',
+      'horaFin': '13:00',
+      'barberoId': 'BAR-1',
+    }, token: barberToken);
+    expect(barberoCreaParaOtro.statusCode, 403);
+
+    final barberoCreaPropia = await post('/api/pausas', {
+      'id': 'PAU-PROPIA',
+      'diasSemana': [1],
+      'horaInicio': '12:00',
+      'horaFin': '13:00',
+      'barberoId': barbero2Id,
+    }, token: barberToken);
+    expect(barberoCreaPropia.statusCode, 201);
+    final barberoCreaPropiaJson =
+        jsonDecode(barberoCreaPropia.body) as Map<String, dynamic>;
+    expect(barberoCreaPropiaJson['barberoId'], barbero2Id);
+
+    final pausaBar1 = await post('/api/pausas', {
+      'id': 'PAU-BAR-1',
+      'diasSemana': [1],
+      'horaInicio': '12:00',
+      'horaFin': '13:00',
+      'barberoId': 'BAR-1',
+    }, token: token);
+    expect(pausaBar1.statusCode, 201);
+
+    final barberoEliminaDeOtro = await delete(
+      '/api/pausas/PAU-BAR-1',
+      token: barberToken,
+    );
+    expect(barberoEliminaDeOtro.statusCode, 403);
+    final barberoEliminaGeneral = await delete(
+      '/api/pausas/PAU-GENERAL',
+      token: barberToken,
+    );
+    expect(barberoEliminaGeneral.statusCode, 403);
+    final barberoEliminaPropia = await delete(
+      '/api/pausas/PAU-PROPIA',
+      token: barberToken,
+    );
+    expect(barberoEliminaPropia.statusCode, 200);
+
+    final eliminarGeneral = await delete(
+      '/api/pausas/PAU-GENERAL',
+      token: token,
+    );
+    expect(eliminarGeneral.statusCode, 200);
+
+    final eliminarInexistente = await delete(
+      '/api/pausas/PAU-GENERAL',
+      token: token,
+    );
+    expect(eliminarInexistente.statusCode, 404);
+
+    final reset = await post('/api/demo/reset', {}, token: token);
+    expect(reset.statusCode, 200);
+    final pausasDespuesReset = await get('/api/pausas');
+    expect(jsonDecode(pausasDespuesReset.body), isEmpty);
+  });
+
+  test('pausas: fecha específica, rango y todo el día', () async {
+    final token = await login();
+    final barbero2 = await crearBarbero(token: token);
+    final barbero2Id = barbero2['id'] as String;
+
+    final tipoInvalido = await post('/api/pausas', {
+      'tipo': 'otro',
+      'diasSemana': [1],
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+    }, token: token);
+    expect(tipoInvalido.statusCode, 400);
+
+    final rangoInvalido = await post('/api/pausas', {
+      'tipo': 'rango',
+      'fechaInicio': '2030-03-10',
+      'fechaFin': '2030-03-09',
+      'horaInicio': '10:00',
+      'horaFin': '11:00',
+    }, token: token);
+    expect(rangoInvalido.statusCode, 400);
+
+    final fechaSinHora = await post('/api/pausas', {
+      'tipo': 'fecha',
+      'fechaInicio': '2030-03-06',
+    }, token: token);
+    expect(fechaSinHora.statusCode, 400);
+
+    final porFecha = await post('/api/pausas', {
+      'id': 'PAU-FECHA',
+      'tipo': 'fecha',
+      'fechaInicio': '2030-03-06',
+      'horaInicio': '14:00',
+      'horaFin': '15:00',
+      'barberoId': barbero2Id,
+    }, token: token);
+    expect(porFecha.statusCode, 201);
+    final porFechaJson = jsonDecode(porFecha.body) as Map<String, dynamic>;
+    expect(porFechaJson['tipo'], 'fecha');
+    expect(porFechaJson['diasSemana'], isEmpty);
+    expect(porFechaJson['fechaInicio'], '2030-03-06');
+    expect(porFechaJson['fechaFin'], '2030-03-06');
+    expect(porFechaJson['todoElDia'], isFalse);
+    expect(porFechaJson['horaInicio'], '14:00');
+
+    final rangoTodoElDia = await post('/api/pausas', {
+      'id': 'PAU-RANGO',
+      'tipo': 'rango',
+      'fechaInicio': '2030-03-10',
+      'fechaFin': '2030-03-12',
+      'todoElDia': true,
+      'barberoId': barbero2Id,
+    }, token: token);
+    expect(rangoTodoElDia.statusCode, 201);
+    final rangoJson = jsonDecode(rangoTodoElDia.body) as Map<String, dynamic>;
+    expect(rangoJson['tipo'], 'rango');
+    expect(rangoJson['todoElDia'], isTrue);
+    expect(rangoJson['horaInicio'], isNull);
+    expect(rangoJson['horaFin'], isNull);
+
+    final generalTodoElDia = await post('/api/pausas', {
+      'id': 'PAU-GENERAL-DIA',
+      'tipo': 'fecha',
+      'fechaInicio': '2030-03-20',
+      'todoElDia': true,
+    }, token: token);
+    expect(generalTodoElDia.statusCode, 201);
+
+    Map<String, dynamic> turnoBody(String id, String fecha, String hora) => {
+      'id': id,
+      'clienteNombre': 'Cliente $id',
+      'clienteTelefono': '2611234567',
+      'servicioId': '1',
+      'fechaYMD': fecha,
+      'hora': hora,
+    };
+
+    final barbero2FechaPausada = await post('/api/appointments', {
+      ...turnoBody('TRN-FECHA-1', '2030-03-06', '14:00'),
+      'barberoId': barbero2Id,
+    });
+    expect(barbero2FechaPausada.statusCode, 409);
+
+    final barbero2OtroMiercoles = await post('/api/appointments', {
+      ...turnoBody('TRN-FECHA-2', '2030-03-13', '14:00'),
+      'barberoId': barbero2Id,
+    });
+    expect(barbero2OtroMiercoles.statusCode, 201);
+
+    final barbero1MismaFecha = await post('/api/appointments', {
+      ...turnoBody('TRN-FECHA-3', '2030-03-06', '14:00'),
+      'barberoId': 'BAR-1',
+    });
+    expect(barbero1MismaFecha.statusCode, 201);
+
+    final barbero2EnRango = await post('/api/appointments', {
+      ...turnoBody('TRN-RANGO-1', '2030-03-11', '10:00'),
+      'barberoId': barbero2Id,
+    });
+    expect(barbero2EnRango.statusCode, 409);
+
+    final barbero1EnRango = await post('/api/appointments', {
+      ...turnoBody('TRN-RANGO-2', '2030-03-11', '10:00'),
+      'barberoId': 'BAR-1',
+    });
+    expect(barbero1EnRango.statusCode, 201);
+
+    final barbero2FueraRango = await post('/api/appointments', {
+      ...turnoBody('TRN-RANGO-3', '2030-03-13', '10:00'),
+      'barberoId': barbero2Id,
+    });
+    expect(barbero2FueraRango.statusCode, 201);
+
+    final generalBloqueado = await post(
+      '/api/appointments',
+      turnoBody('TRN-GENERAL-1', '2030-03-20', '10:00'),
+    );
+    expect(generalBloqueado.statusCode, 409);
+
+    final diaSiguienteLibre = await post(
+      '/api/appointments',
+      turnoBody('TRN-GENERAL-2', '2030-03-21', '10:00'),
+    );
+    expect(diaSiguienteLibre.statusCode, 201);
+
+    final listado = await get('/api/pausas');
+    expect(listado.statusCode, 200);
+    expect(jsonDecode(listado.body), hasLength(3));
   });
 
   test('bloqueos: crear, listar, bloquear reserva y eliminar', () async {

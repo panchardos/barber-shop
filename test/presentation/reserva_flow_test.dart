@@ -116,6 +116,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Menú'));
     await tester.pumpAndSettle();
+    await tester.drag(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Volver al sitio'));
     await tester.pumpAndSettle();
 
