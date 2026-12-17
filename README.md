@@ -160,7 +160,7 @@ Las pruebas cubren:
 - `registerFactory` devolviendo instancias nuevas de cada BLoC.
 - Construcción de las páginas y navegación cliente/admin.
 - Adaptadores remotos HTTP y autenticación de administrador.
-- Cancelación con estado persistido, bloqueos excepcionales y pausa diaria.
+- Cancelación con estado persistido, bloqueos excepcionales y pausas configurables por día de semana, fecha o rango, generales o por barbero.
 
 Actualmente la suite contiene **136 tests de Flutter** y **23 tests del
 backend**.

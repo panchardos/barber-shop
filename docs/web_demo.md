@@ -109,6 +109,7 @@ GET  /api/services
 GET  /api/config
 GET  /api/ocupados?fecha=YYYY-MM-DD
 GET  /api/bloqueos?fecha=YYYY-MM-DD
+GET  /api/pausas
 POST /api/appointments
 POST /api/auth/login
 ```
@@ -124,8 +125,14 @@ PATCH  /api/services/:id/price
 PUT    /api/config
 POST   /api/bloqueos
 DELETE /api/bloqueos/:id
+POST   /api/pausas
+DELETE /api/pausas/:id
 POST   /api/demo/reset
 ```
+
+`POST`/`DELETE /api/pausas` también están disponibles para el rol barbero,
+pero solo sobre sus propias pausas (`403` si intenta crear una general o de
+otro barbero, o eliminar una ajena).
 
 ## Reset de la demo
 

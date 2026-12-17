@@ -49,6 +49,7 @@ GET  /api/services
 GET  /api/config
 GET  /api/ocupados?fecha=YYYY-MM-DD
 GET  /api/bloqueos?fecha=YYYY-MM-DD
+GET  /api/pausas
 POST /api/appointments
 POST /api/auth/login
 ```
@@ -66,8 +67,13 @@ PATCH  /api/services/:id/price
 PUT    /api/config
 POST   /api/bloqueos
 DELETE /api/bloqueos/:id
+POST   /api/pausas
+DELETE /api/pausas/:id
 POST   /api/demo/reset
 ```
+
+`POST`/`DELETE /api/pausas` también aceptan tokens de barbero, pero solo para
+sus propias pausas (`403` para pausas generales o de otro barbero).
 
 ## Seguridad de demo
 
